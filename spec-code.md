@@ -1,0 +1,221 @@
+# Code-Level Spec: mac-click-through
+
+[STATUS: CODE-LEVEL SPEC - PENDING APPROVAL]
+
+Derived from `spec-high.md` (APPROVED 2026-12-17). Principles P1–P5 govern all contracts below.
+
+## 1. Repository & Build Layout
+
+```
+mac-click-through/
+├── Package.swift                     # SPM: 3 targets + 1 test target
+├── Sources/
+│   ├── ClickThroughCore/             # Pure logic — NO Apple-UI/tap imports; headless-testable
+│   │   ├── Models.swift              # ClickObservation, WindowDescriptor, PolicyDecision, ...
+│   │   ├── PolicyConfig.swift        # Persisted user settings model + JSON codec
+│   │   ├── ClickEvaluator.swift      # The policy chain (pure function, P3)
+│   │   ├── Debouncer.swift           # Rapid-click debounce (pure)
+│   │   ├── CursorPolicy.swift        # Cursor-type skip list (pure)
+│   │   └── ExclusionList.swift       # Excluded-app matching (pure)
+│   ├── ClickThroughEngine/           # Platform glue (macOS SDK only)
+│   │   ├── EventTap.swift            # Listen-only CGEventTap (P1, P5)
+│   │   ├── WindowResolver.swift      # CGWindowList + AX queries (read-only)
+│   │   ├── WindowRaiser.swift        # AXUIElementPerformAction(kAXRaiseAction) (P2)
+│   │   ├── PermissionManager.swift   # AXIsProcessTrusted / IOHIDCheckAccess
+│   │   ├── ConfigStore.swift         # JSON load/save
+│   │   └── LogStore.swift            # Ring buffer (UI) + file log
+│   └── ClickThroughApp/              # SwiftUI menu-bar app
+│       ├── MacClickThroughApp.swift  # @main, LSUIElement (no Dock icon)
+│       ├── MenuBarView.swift         # Status + master Disable/Enable (W3)
+│       ├── SettingsView.swift        # Exclusions, toggles, log view
+│       └── OnboardingView.swift      # Permission prompts (W1)
+├── Tests/
+│   └── ClickThroughCoreTests/        # Persistent test suite (headless)
+├── Scripts/
+│   ├── build_app.sh                  # Assemble .app + Info.plist + ad-hoc codesign (run on macOS host)
+│   └── MANUAL_TEST_CHECKLIST.md      # Scarce-Mac-time validation script
+```
+
+Dependency rule: `Core` imports only Foundation. `Engine` imports Core + macOS frameworks. `App` imports Engine + SwiftUI. Core never links CoreGraphics/AX — platform facts enter Core as plain value types.
+
+## 2. Data Models (ClickThroughCore/Models.swift)
+
+```swift
+struct ClickObservation: Equatable {          // Produced by EventTap, O(1) copy
+    let location: CGPoint                      // Global screen coords
+    let timestamp: Date
+}
+
+struct WindowDescriptor: Equatable {          // Snapshot from CGWindowListCopyWindowInfo
+    let windowID: UInt32
+    let ownerPID: Int32
+    let layer: Int
+    let alpha: Double
+    let bounds: CGRect
+}
+
+enum CursorKind: Equatable {                  // Mapped from NSCursor/system cursor types
+    case resize, notAllowed, contextualMenu, closedHand, crosshair,
+         dragOperation, unknown, normal
+}
+
+struct TargetFacts: Equatable {               // Resolved by Engine, consumed by evaluator
+    let targetWindow: WindowDescriptor?       // Window under cursor (topmost eligible)
+    let topWindowAtCursor: WindowDescriptor?  // For covered-check (P3 layer rules)
+    let frontmostWindowID: UInt32?
+    let frontmostIsFullscreen: Bool
+    let cursorKind: CursorKind
+    let axElementRole: String?                // e.g. "AXMenuItem"; nil if none
+    let targetIsDialog: Bool                  // AXSubrole == "AXDialog"
+    let targetOwnerBundleID: String?
+    let targetWindowTitle: String?
+}
+
+enum SkipReason: Equatable {
+    case disabled, fullscreen, debounce, cursor(CursorKind),
+         excludedApp, dialog, menuElement, coveredByPopup,
+         specialWindowTitle(String), alreadyFocused, noTarget
+}
+
+enum PolicyDecision: Equatable {
+    case raiseWindow(pid: Int32, windowID: UInt32)
+    case skip(SkipReason)
+}
+```
+
+## 3. Policy Chain (ClickThroughCore/ClickEvaluator.swift)
+
+Single pure entry point; ordering encodes P3 and mirrors upstream `onClick`:
+
+```swift
+struct ClickEvaluator {
+    var config: PolicyConfig
+    var debouncer: Debouncer
+
+    // Pure: no I/O, no Apple frameworks beyond Foundation/CoreGraphics types.
+    func decide(_ obs: ClickObservation, _ facts: TargetFacts) -> PolicyDecision
+}
+```
+
+Evaluation order (first match wins):
+1. `config.masterEnabled == false` → `.skip(.disabled)`
+2. `facts.frontmostIsFullscreen && config.skipFullscreen` → `.skip(.fullscreen)`
+3. `config.debounceEnabled && !debouncer.accept(obs.timestamp)` → `.skip(.debounce)` (interval default 50 ms)
+4. `config.skipCursors && CursorPolicy.shouldSkip(facts.cursorKind)` → `.skip(.cursor(...))`
+5. No target under cursor → `.skip(.noTarget)`
+6. `ExclusionList.contains(facts.targetOwnerBundleID)` → `.skip(.excludedApp)`
+7. `facts.axElementRole` in {AXMenu, AXMenuItem, AXMenuBar, AXMenuBarItem} && `config.skipMenus` → `.skip(.menuElement)`
+8. `facts.targetIsDialog && config.skipDialogs` → `.skip(.dialog)`
+9. `config.skipSpecialTitles && facts.targetWindowTitle` in default set {"Sharing Indicator"} → `.skip(.specialWindowTitle)`
+10. `WindowLayerPolicy.isCovered(facts)` → `.skip(.coveredByPopup)` — topmost eligible window at cursor (layer 0...101, excluding Dock layer 20, alpha > 0) differs from `targetWindow`
+11. `facts.targetWindow.windowID == facts.frontmostWindowID` → `.skip(.alreadyFocused)`
+12. Otherwise → `.raiseWindow(pid:ownerPID, windowID:windowID)`
+
+`Debouncer` is injectable (time via parameter) so tests are deterministic.
+
+## 4. Config & Persistence
+
+```swift
+struct PolicyConfig: Codable, Equatable {
+    var masterEnabled: Bool = true
+    var excludedBundleIDs: [String] = ["com.valvesoftware.steam"]   // P4 seed
+    var skipFullscreen = true
+    var skipDialogs = true
+    var skipMenus = true
+    var skipCursors = true
+    var skipSpecialTitles = true
+    var debounceEnabled = true
+    var debounceIntervalMs: Int = 50
+    var loggingEnabled = true
+}
+```
+- Stored at `~/Library/Application Support/mac-click-through/config.json` (atomic write: tmp + rename). Includes `schemaVersion: Int` for future migration.
+- Log file: `~/Library/Logs/mac-click-through/main.log` (upstream convention); `LogStore` keeps a 500-entry ring for the in-app view.
+
+## 5. Engine Contracts (ClickThroughEngine)
+
+```swift
+final class EventTap {
+    // P1+P5: .listenOnly tap on kCGEventLeftMouseDown only.
+    // Callback body: build ClickObservation, append to lock-protected
+    // buffer, dispatch one work item to a serial background queue, return.
+    // Budget: < 100 µs (logged at DEBUG when exceeded).
+    init(handler: @escaping (ClickObservation) -> Void)
+    func start() throws            // throws .permissionMissing if TCC not granted
+    func stop()                    // invalidates tap; used by master Disable
+    // Watchdog: on .tapDisabledByTimeout/.tapDisabledByUserInput, re-enable
+    // via CGEventTapEnable and log WARN (mirrors upstream 5s watchdog,
+    // event-driven rather than polled).
+}
+
+struct WindowResolver {
+    // All read-only. Never writes AX attributes (P2).
+    func resolve(_ obs: ClickObservation) -> TargetFacts
+    // - CGWindowListCopyWindowInfo(.optionOnScreenOnly) for WindowDescriptors
+    //   (window titles require Screen Recording TCC; title lookup is
+    //   optional — null when unavailable, special-title check degrades gracefully)
+    // - AXUIElementCreateSystemWide + CopyElementAtPosition for role/dialog facts
+    // - AXParent walk (max depth 20, upstream parity) for window ancestor
+}
+
+struct WindowRaiser {
+    // P2: AXUIElementCreateApplication(pid) → window match → kAXRaiseAction.
+    // Never sets AXFocused or any attribute.
+    func raise(pid: Int32, windowID: UInt32)
+}
+
+enum PermissionManager {
+    static var isAccessibilityTrusted: Bool { get }        // AXIsProcessTrusted()
+    static var isInputMonitoringGranted: Bool { get }      // IOHIDCheckAccess(.mouse)
+    static func prompt()                                    // one-time system prompt
+    static func openSystemSettings() -> URL?               // deep link for onboarding
+}
+```
+
+Flow: `EventTap` → serial queue → `WindowResolver.resolve` → `ClickEvaluator.decide` → `WindowRaiser.raise` / `LogStore.log`. Engine owns the `ClickEvaluator` instance and reloads `PolicyConfig` on every change notification from `ConfigStore` (live updates, W3).
+
+## 6. App Contracts (ClickThroughApp)
+
+- `LSUIElement = true` (menu-bar only, no Dock icon — default Q1).
+- `MenuBarExtra` with: status line (running/paused/needs-permission), **master Disable/Enable toggle** (persists `masterEnabled`), Settings…, Quit.
+- `SettingsView`: excluded-apps list (add via bundle-ID text field or "capture frontmost" using `NSWorkspace.frontmostApplication.bundleIdentifier`), policy toggles bound to `PolicyConfig`, log list bound to `LogStore` ring.
+- `OnboardingView`: shown while either permission missing; buttons → `PermissionManager.openSystemSettings()`.
+
+## 7. Persistent Test Case (Tests/ClickThroughCoreTests)
+
+Headless XCTest suite — runs locally on Linux with the mise Swift toolchain (no macOS needed):
+
+1. **Policy chain order tests:** one fixture per `SkipReason` proving first-match-wins ordering (e.g. disabled-beats-fullscreen).
+2. **Upstream bug regression fixtures** (each mirrors a documented issue):
+   - `test_coveredByPopup_skips` (#27 dropdown)
+   - `test_dialog_skips` (#3 modal)
+   - `test_menuElement_skips` (#12 menu bar)
+   - `test_excludedApp_steam_skips` (#6 Steam seed)
+   - `test_debounce_suppresses_rapid_clicks` (#1 Dock flicker)
+   - `test_cursor_resize_skips` (cursor list)
+   - `test_fullscreen_skips` (#18)
+   - `test_alreadyFocused_noop` (#13 Finder)
+   - `test_specialWindowTitle_skips` (#2 Sharing Indicator)
+3. **Config round-trip:** `PolicyConfig` JSON encode/decode equality + seed defaults.
+4. **Debouncer determinism:** injected timestamps, boundary at exactly 50 ms.
+5. **Layer policy:** Dock (20) ignored, popup (101) counted, alpha 0 ignored.
+
+Manual companion: `Scripts/MANUAL_TEST_CHECKLIST.md` — short scripted session (inactive window click, dropdown, modal, menu bar, master-disable during a game, permission onboarding) for scarce Mac time.
+
+## 8. Build Pipeline (no cloud CI)
+
+- **Local dev on Linux:** `ClickThroughCore` compiles and its full test suite runs here (`mise exec swift@latest -- swift test`).
+- **macOS artifact builds:** `Scripts/build_app.sh` run on a macOS host (work Mac compile-only, or local VM) assembles `mac-click-through.app`: bundle layout, Info.plist with `LSUIElement`, `NSAccessibilityUsageDescription`, bundle id `local.macklikthrough`, ad-hoc `codesign -s -`.
+- No GitHub Actions / cloud CI (user constraint: cost). CI workflow may be revisited later if the repo goes public (Actions is free for public repos) — see backlog.
+- Note: ad-hoc signing means TCC must be re-granted after each rebuild unless a stable self-signed identity is used (backlog).
+
+## 9. Assumptions & Limitations
+
+- Assumptions: menu-bar-only app; SwiftUI; in-app + file log; unsigned/ad-hoc build (recommended defaults, unchallenged at sign-off).
+- `CGEventSourceButtonState`/cursor-type fidelity on all macOS versions: validate on device (P5 checklist).
+- Window titles may be unavailable without Screen Recording TCC; special-title skip degrades to no-op in that case.
+- We do not replicate upstream's `hs.window.list()` ordering semantics exactly; CGWindowList back-to-front order is used directly.
+
+## 10. Execution Context Log
+- [2026-12-17] Code-level spec drafted from approved high-level spec (Status: CODE-LEVEL SPEC - PENDING APPROVAL).
+- [2026-12-17] User constraint: no GitHub Actions (cost concern). §8 rewritten: Linux-local dev + tests, macOS host (work Mac compile-only or local VM) for .app assembly. Linux Swift 6.4.3 toolchain installed via mise and verified (Foundation/CGPoint/CGRect OK).
