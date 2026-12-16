@@ -202,12 +202,12 @@ Headless XCTest suite — runs locally on Linux with the mise Swift toolchain (n
 
 Manual companion: `Scripts/MANUAL_TEST_CHECKLIST.md` — short scripted session (inactive window click, dropdown, modal, menu bar, master-disable during a game, permission onboarding) for scarce Mac time.
 
-## 8. Build Pipeline (no cloud CI)
+## 8. Build Pipeline (local dev + push-to-main CI)
 
 - **Local dev on Linux:** `ClickThroughCore` compiles and its full test suite runs here (`mise exec swift@latest -- swift test`).
-- **macOS artifact builds:** `Scripts/build_app.sh` run on a macOS host (work Mac compile-only, or local VM) assembles `mac-click-through.app`: bundle layout, Info.plist with `LSUIElement`, `NSAccessibilityUsageDescription`, bundle id `local.macklikthrough`, ad-hoc `codesign -s -`.
-- No GitHub Actions / cloud CI (user constraint: cost). CI workflow may be revisited later if the repo goes public (Actions is free for public repos) — see backlog.
-- Note: ad-hoc signing means TCC must be re-granted after each rebuild unless a stable self-signed identity is used (backlog).
+- **GitHub Actions CI (public repo — free):** `.github/workflows/ci.yml`, triggered **only** on `push` to `main` (no per-branch or PR triggers — user constraint: avoid wasted compute). Jobs: (1) Core tests on a Linux runner (cheapest); (2) macOS runner builds Engine + App and assembles `mac-click-through.app` via `Scripts/build_app.sh`, uploaded as an artifact. A `concurrency` group cancels superseded in-flight runs.
+- **macOS artifact builds (manual fallback):** `Scripts/build_app.sh` can also be run on a macOS host (work Mac compile-only, or local VM).
+- Note: ad-hoc signing means TCC must be re-granted after each rebuild unless a stable self-signed identity is used (backlog). CI artifacts are unsigned/ad-hoc, suitable for testing.
 
 ## 9. Assumptions & Limitations
 
@@ -219,3 +219,4 @@ Manual companion: `Scripts/MANUAL_TEST_CHECKLIST.md` — short scripted session 
 ## 10. Execution Context Log
 - [2026-12-17] Code-level spec drafted from approved high-level spec (Status: CODE-LEVEL SPEC - PENDING APPROVAL).
 - [2026-12-17] User constraint: no GitHub Actions (cost concern). §8 rewritten: Linux-local dev + tests, macOS host (work Mac compile-only or local VM) for .app assembly. Linux Swift 6.4.3 toolchain installed via mise and verified (Foundation/CGPoint/CGRect OK).
+- [2026-12-17] Repo made public (github.com/cmaxNZ/mac-click-through) with MIT license, sole-owner policy (no external PRs), Issues disabled until release. CI decision reversed: public repo → Actions free; §8 updated to push-to-main-only CI (Core tests on Linux runner + macOS .app build, concurrency-canceled). User confirmed trigger scope: main only, no per-branch pushes.
