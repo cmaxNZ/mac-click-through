@@ -23,7 +23,7 @@ Session rules: spec-driven workflow per constitution. One atomic step at a time;
 - [x] S11: WindowRaiser.swift (kAXRaiseAction only) + PermissionManager.swift + EngineController.swift (§5 flow glue)
 
 ## Feature: ClickThroughApp (SwiftUI menu bar)
-- [ ] S12: MacClickThroughApp.swift + MenuBarView.swift (master Disable/Enable, W3)
+- [x] S12: MacClickThroughApp.swift + MenuBarView.swift (master Disable/Enable, WF-EXCEPTION-UI) — app target added to Package.swift; Linux no-op main; SwiftUI compiles on macOS/CI
 - [ ] S13: SettingsView.swift (exclusions UI, toggles, log view, debounce interval slider 10–500 ms, launch-at-login toggle) + OnboardingView.swift
 
 ## Feature: Build & CI
