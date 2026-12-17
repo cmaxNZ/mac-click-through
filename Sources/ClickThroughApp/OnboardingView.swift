@@ -4,6 +4,7 @@
 
 #if os(macOS)
 import SwiftUI
+import AppKit
 import ClickThroughEngine
 
 struct OnboardingView: View {

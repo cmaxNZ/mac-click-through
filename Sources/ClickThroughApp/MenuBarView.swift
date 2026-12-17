@@ -3,6 +3,7 @@
 
 #if os(macOS)
 import SwiftUI
+import AppKit
 import ClickThroughCore
 import ClickThroughEngine
 

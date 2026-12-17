@@ -29,23 +29,27 @@ public struct WindowRaiser {
         }
     }
 
-    /// Reads the AXWindows attribute as a typed array. CFGetTypeID guards the
-    /// class first, so the CFArray bridge below is guaranteed.
+    /// Reads the AXWindows attribute as a typed array. The `as? [Any]`
+    /// conditional cast bridges the CFArray to a native Swift array (the same
+    /// CF→native bridging `raise` uses for window info above); non-array
+    /// results yield []. Element retrieval avoids the raw C function
+    /// `CFArrayGetValueAtIndex`, which returns an untyped `UnsafeRawPointer?`.
     private func axWindows(of app: AXUIElement) -> [AXUIElement] {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == CFArrayGetTypeID()
+              let value,
+              let array = value as? [Any]
         else { return [] }
-        let array = value as CFArray
         var result: [AXUIElement] = []
-        result.reserveCapacity(CFArrayGetCount(array))
-        for index in 0..<CFArrayGetCount(array) {
-            guard let element = CFArrayGetValueAtIndex(array, index) else { continue }
-            // AXUIElement is a typealias of CFTypeRef — no cast needed, just a
-            // type guard to skip non-element entries.
-            if CFGetTypeID(element) == AXUIElementGetTypeID() {
-                result.append(element)
-            }
+        result.reserveCapacity(array.count)
+        for element in array {
+            // Guard the CF type before bridging — never force-cast CF values
+            // (same pattern as WindowResolver's parent walk). The force cast is
+            // permitted only because the CFGetTypeID guard above proves the type.
+            guard let cfElement = element as? CFTypeRef,
+                  CFGetTypeID(cfElement) == AXUIElementGetTypeID()
+            else { continue }
+            result.append(cfElement as! AXUIElement)
         }
         return result
     }
