@@ -45,6 +45,15 @@ Default excluded apps seeded from the upstream bug catalog: **Steam** (`com.valv
 - Master Disable (WF-EXCEPTION-UI) removes the tap entirely — zero callbacks while disabled.
 - Handler enqueue time is logged (DEBUG) so regressions are observable; target: callback < 100 µs, no measurable click latency in games.
 
+### PR-LOG-DECISION-FORMAT — Every click decision is self-describing in the log
+Each click decision produces one log line (in-app ring and file log) containing:
+- Target **app name** (best-effort resolution) **and bundle ID**
+- Raise-target **window ID + pid**
+- Relevant **window state flags**: `fullscreen`, `dialog`, `frontmost`, `covered` (only applicable ones shown)
+- The **decision**: `RAISE` (INFO) or `SKIP <reason>` (DEBUG); no-target clicks log `no-target`
+
+Rationale: diagnosing "why didn't my click raise window X?" must not require code reading or debugging — the log alone answers it. Referenced by spec-code.md §5 (implementation contract).
+
 ## 3. Core Workflows
 
 ### WF-FIRST-LAUNCH — First launch
@@ -63,7 +72,7 @@ Default excluded apps seeded from the upstream bug catalog: **Steam** (`com.valv
 2. User opens Settings from the menu-bar item.
 3. **Excluded apps list:** add by pasting a bundle ID, or "add frontmost app" capture; remove/toggle entries. Edits are made on a draft; **Save** commits them (applied immediately to the running engine, no reload), **Cancel** discards.
 4. **Policy toggles:** fullscreen skip, dialog skip, cursor-type skip, debounce on/off, logging on/off.
-5. **Log view:** in-app scrolling log (replaces `tail -f ~/Library/Logs/...`). Each click decision is logged as one line: target app name + bundle ID, window ID/pid, state flags (fullscreen/dialog/frontmost/covered), and the decision (RAISE/SKIP + reason) — requirement LOG-DECISION-FORMAT.
+5. **Log view:** in-app scrolling log (replaces `tail -f ~/Library/Logs/...`); content governed by PR-LOG-DECISION-FORMAT (§2).
 
 ### WF-RESILIENCE — Resilience
 - Tap watchdog: if macOS disables the tap (`CGEventTapDisabledByTimeout` / user-input timeout), re-enable automatically (upstream's 5s watchdog).

@@ -174,7 +174,7 @@ enum PermissionManager {
 
 Flow: `EventTap` → serial queue → `WindowResolver.resolve` → `ClickEvaluator.decide` → `WindowRaiser.raise` / `LogStore.log`. Engine owns the `ClickEvaluator` instance and reloads `PolicyConfig` on every change notification from `ConfigStore` (live updates, WF-EXCEPTION-UI).
 
-**LOG-DECISION-FORMAT (user-directed):** every click decision is logged as one line containing: (1) target app **name** (best-effort via `NSWorkspace`, falls back to bare bundle ID) **and bundle ID**; (2) window ID + pid of the raise target; (3) relevant **state flags** (`fullscreen`, `dialog`, `frontmost`, `covered`); (4) the **decision** — `RAISE` (INFO) or `SKIP <reason>` (DEBUG). Same line goes to the in-app ring and the file log. No-target clicks log `no-target`.
+**Decision logging implements PR-LOG-DECISION-FORMAT** (spec-high.md §2): `EngineController.describe(_ facts: TargetFacts) -> String` composes the target portion of the line (app name via `NSWorkspace` best-effort with bundle-ID fallback, window ID + pid, state flags); `handle` prefixes the decision (`RAISE` at INFO / `SKIP <reason>` at DEBUG, or `no-target`). Same line flows to ring and file log via `LogStore`.
 
 ## 6. App Contracts (ClickThroughApp)
 
@@ -229,3 +229,4 @@ Manual companion: `Scripts/MANUAL_TEST_CHECKLIST.md` — short scripted session 
 - [2026-12-17] Requirements re-IDed per user preference: stable semantic IDs replace renumberable numbers (P1–P5 → PR-PASS-THROUGH/PR-READ-ONLY-AX/PR-DEFENSIVE-DEFAULTS/PR-SEED-EXCLUSIONS/PR-LOW-LATENCY; W1–W4 → WF-FIRST-LAUNCH/WF-NORMAL-CLICK/WF-EXCEPTION-UI/WF-RESILIENCE). Applied to both spec files; new requirement IDs are appended, never recycled.
 - [2026-12-17] §6: settings commit model changed to draft-then-commit per user request — Save (⌘S) commits draft via ConfigStore, Cancel (⌘.) closes window discarding draft. Implemented in SettingsView.swift (S13 rev).
 - [2026-12-17] LOG-DECISION-FORMAT added per user request: decision logs carry app name + bundle ID, window/pid, state flags, and RAISE/SKIP decision. Implemented in EngineController.describe(); also reflected in spec-high.md WF-EXCEPTION-UI step 5.
+- [2026-12-17] Restructured per user request: decision-log requirement promoted to standalone **PR-LOG-DECISION-FORMAT** in spec-high.md §2; §5 now references it (implementation note only, no restatement). WF-EXCEPTION-UI step 5 points to the PR.
