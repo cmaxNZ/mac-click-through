@@ -18,9 +18,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       # v2 works on pinned ubuntu-24.04; v3 has a gpg-verification failure on runners.
+      # cache: true caches the toolchain tarball between runs (~40s saved per run;
+      # look for "Cache restored/not found" lines in this step's log to verify).
       - uses: swift-actions/setup-swift@v2
         with:
           swift-version: "6.0"
+          cache: true
       - name: Core tests (headless)
         run: swift test
 
