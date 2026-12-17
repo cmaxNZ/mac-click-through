@@ -21,7 +21,9 @@ struct MacClickThroughApp: App {
         .menuBarExtraStyle(.menu)
 
         Settings {
-            SettingsView(engine: appDelegate.engine, configStore: appDelegate.configStore)
+            SettingsView(engine: appDelegate.engine,
+                         configStore: appDelegate.configStore,
+                         logStore: appDelegate.logStore)
         }
     }
 }
@@ -48,7 +50,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             // needsPermission state drives onboarding UI via MenuBarView.
             logStore.log(.warn, "start deferred: \(error)")
+            showOnboarding()
         }
+    }
+
+    /// WF-FIRST-LAUNCH: present the permission onboarding window.
+    private func showOnboarding() {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 420, height: 360),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "mac-click-through"
+        window.contentView = NSHostingView(rootView: OnboardingView())
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 }
 

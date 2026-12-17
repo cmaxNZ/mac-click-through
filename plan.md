@@ -24,7 +24,7 @@ Session rules: spec-driven workflow per constitution. One atomic step at a time;
 
 ## Feature: ClickThroughApp (SwiftUI menu bar)
 - [x] S12: MacClickThroughApp.swift + MenuBarView.swift (master Disable/Enable, WF-EXCEPTION-UI) — app target added to Package.swift; Linux no-op main; SwiftUI compiles on macOS/CI
-- [ ] S13: SettingsView.swift (exclusions UI, toggles, log view, debounce interval slider 10–500 ms, launch-at-login toggle) + OnboardingView.swift
+- [x] S13: SettingsView.swift (exclusions UI, toggles, log view, debounce interval slider 10–500 ms, launch-at-login toggle) + OnboardingView.swift — Linux build green; SwiftUI compiles on macOS/CI
 
 ## Feature: Build & CI
 - [ ] S14: Scripts/build_app.sh (bundle + Info.plist + ad-hoc codesign)
