@@ -41,4 +41,9 @@ PLIST
 echo "==> ad-hoc codesign"
 codesign --force --deep --sign - "$APP_DIR"
 
-echo "==> OK: $APP_DIR (version ${VERSION})"
+echo "==> zipping for distribution"
+ZIP_PATH="dist/${APP_NAME}-${VERSION}.zip"
+rm -f "$ZIP_PATH"
+ditto -c -k --keepParent "$APP_DIR" "$ZIP_PATH"
+
+echo "==> OK: $APP_DIR + $ZIP_PATH (version ${VERSION})"
