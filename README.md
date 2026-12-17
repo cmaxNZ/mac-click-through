@@ -16,7 +16,7 @@ This project is a native Swift reimplementation, modeled on [dainank/apple-click
 
 ## AI-assisted development
 
-Built with an AI coding agent ([Cline](https://cline.bot)), working from human-set requirements: the agent drafted specs, code, and tests, while design decisions, scope, review, and sign-off were directed by the project owner. All changes are human-reviewed before merge.
+Built with AI coding agents (Cliane and Qwen4), working from human-set requirements: the agents drafted specs, code, and tests, while design decisions, scope, review, and sign-off were directed by the project owner. All changes are human-reviewed before merge.
 
 ## Repository policy
 
