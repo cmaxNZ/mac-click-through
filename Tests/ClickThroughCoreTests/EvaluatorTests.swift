@@ -1,7 +1,7 @@
 import XCTest
 @testable import ClickThroughCore
 
-// S6: policy chain first-match-wins ordering (spec §7.1).
+// Policy chain first-match-wins ordering (spec-code.md, Persistent Test Case).
 final class ClickEvaluatorOrderingTests: XCTestCase {
     private let obs = ClickObservation(location: CGPoint(x: 5, y: 5), timestamp: Date(timeIntervalSince1970: 10_000))
 
@@ -52,20 +52,20 @@ final class ClickEvaluatorOrderingTests: XCTestCase {
 
     func testExclusionBeforeDialog() {
         // evaluator() uses empty exclusions so the dialog skip wins, proving
-        // the dialog check fires for non-excluded apps (chain steps 6 vs 8).
+        // the dialog check fires for non-excluded apps (dialog precedes exclusions in the chain).
         var e = evaluator()
         let facts = TargetFacts(targetWindow: win(), targetIsDialog: true, targetOwnerBundleID: "com.valvesoftware.steam")
         XCTAssertEqual(e.decide(obs, facts), .skip(.dialog))
     }
 
     func testAlreadyFocusedAfterCovered() {
-        // target is frontmost AND covered by popup -> coveredByPopup wins (step 10 < 11).
+        // target is frontmost AND covered by popup -> coveredByPopup wins (covered-check precedes already-focused).
         var e = evaluator()
         let facts = TargetFacts(targetWindow: win(id: 1), topWindowAtCursor: win(id: 2, layer: 101), frontmostWindowID: 1)
         XCTAssertEqual(e.decide(obs, facts), .skip(.coveredByPopup))
     }
 
-    /// PR-ALL-BUTTONS: button filter is step 2, before fullscreen (step 3).
+    /// FR-ALL-BUTTONS: button filter precedes the fullscreen check in the chain.
     func testButtonFilterBeatsFullscreen() {
         var e = evaluator { $0.captureAllMouseButtons = false }
         let rightClick = ClickObservation(location: obs.location, timestamp: obs.timestamp, button: .right)
@@ -74,7 +74,7 @@ final class ClickEvaluatorOrderingTests: XCTestCase {
     }
 }
 
-// PR-ALL-BUTTONS: capture-all behavior.
+// FR-ALL-BUTTONS: capture-all behavior.
 final class MouseButtonTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 10_000)
 
@@ -107,7 +107,7 @@ final class MouseButtonTests: XCTestCase {
     }
 }
 
-// S7: upstream bug regression fixtures (spec §7.2).
+// Upstream bug regression fixtures (spec-code.md, Persistent Test Case).
 final class UpstreamRegressionTests: XCTestCase {
     private let obs = ClickObservation(location: CGPoint(x: 5, y: 5), timestamp: Date(timeIntervalSince1970: 10_000))
 

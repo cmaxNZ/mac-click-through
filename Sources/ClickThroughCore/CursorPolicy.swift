@@ -1,4 +1,4 @@
-// CursorPolicy.swift — cursor-type skip list (spec P3; upstream #12 family).
+// CursorPolicy.swift — cursor-type skip list (spec FR-DEFENSIVE-DEFAULTS; upstream #12 family).
 
 import Foundation
 

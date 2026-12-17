@@ -1,6 +1,6 @@
 #!/bin/bash
 # build_app.sh — assemble mac-click-through.app from a SwiftPM release build.
-# Run on macOS only (spec-code.md §8). Ad-hoc signed; TCC re-grants per rebuild.
+# Run on macOS only (spec-code.md, Build Pipeline). Ad-hoc signed; TCC re-grants per rebuild.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

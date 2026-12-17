@@ -1,5 +1,5 @@
-// WindowResolver.swift — read-only target resolution (spec-code.md §5).
-// P2: never writes AX attributes. CGWindowList for descriptors, system-wide AX
+// WindowResolver.swift — read-only target resolution (spec-code.md, Engine Contracts).
+// FR-READ-ONLY-AX: never writes AX attributes. CGWindowList for descriptors, system-wide AX
 // for role/dialog facts, AXParent walk (depth ≤ 20, upstream parity) for the
 // window ancestor matched back to a CG window by bounds (±2px, upstream).
 
@@ -18,7 +18,7 @@ public struct WindowResolver {
         let point = obs.location
         let windows = onScreenWindows()
 
-        // Topmost window at cursor (covered-check, spec step 10).
+        // Topmost window at cursor (covered-check, FR-DEFENSIVE-DEFAULTS).
         let topWindow = windows.first { $0.bounds.contains(point) }
 
         // System-wide AX element under cursor (role + dialog facts).
@@ -35,7 +35,7 @@ public struct WindowResolver {
         }
         let bundleID = targetWindow.flatMap { bundleIDForPID($0.ownerPID) }
 
-        // Title: optional (needs Screen Recording TCC); null degrades gracefully (§5).
+        // Title: optional (needs Screen Recording TCC); null degrades gracefully (Engine Contracts).
         let title = axWindow.flatMap { stringAttribute($0, kAXTitleAttribute) }
 
         return TargetFacts(

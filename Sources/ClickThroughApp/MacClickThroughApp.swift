@@ -1,5 +1,5 @@
 // MacClickThroughApp.swift — @main menu-bar app (LSUIElement, no Dock icon).
-// Spec-code.md §6: MenuBarExtra with status + master toggle + Settings + Quit.
+// spec-code.md, App Contracts: MenuBarExtra with status + master toggle + Settings + Quit.
 
 #if os(macOS)
 import SwiftUI
@@ -28,7 +28,7 @@ struct MacClickThroughApp: App {
     }
 }
 
-/// Owns the stores + engine; starts the tap on launch (WF-FIRST-LAUNCH:
+/// Owns the stores + engine; starts the tap on launch (UC-FIRST-LAUNCH:
 /// permission prompts handled by OnboardingView surfaced from menu bar state).
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let configStore: ConfigStore
@@ -54,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// WF-FIRST-LAUNCH: present the permission onboarding window.
+    /// UC-FIRST-LAUNCH: present the permission onboarding window.
     private func showOnboarding() {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 420, height: 360),

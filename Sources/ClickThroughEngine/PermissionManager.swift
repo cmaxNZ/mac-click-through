@@ -1,4 +1,4 @@
-// PermissionManager.swift — TCC state + onboarding deep links (spec-code.md §5).
+// PermissionManager.swift — TCC state + onboarding deep links (spec-code.md, Engine Contracts).
 
 #if os(macOS)
 import ApplicationServices
@@ -30,7 +30,7 @@ public enum PermissionManager {
         _ = AXIsProcessTrustedWithOptions(options)
     }
 
-    /// Deep link to the Privacy panes used by onboarding (S13).
+    /// Deep link to the Privacy panes used by onboarding (UC-FIRST-LAUNCH).
     public static func openSystemSettings() -> URL? {
         URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
     }

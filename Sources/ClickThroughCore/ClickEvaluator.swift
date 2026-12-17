@@ -1,11 +1,11 @@
-// ClickEvaluator.swift — the 13-step policy chain (spec-code.md §3).
+// ClickEvaluator.swift — the policy chain (spec-code.md, Policy Chain).
 // Pure function: no I/O, no Apple frameworks. First match wins.
 
 import Foundation
 
 public struct WindowLayerPolicy {
     /// Eligible window layers for the covered-check: 0...101 excluding the
-    /// Dock layer (20); alpha must be > 0 (spec §3 step 10; upstream #27).
+    /// Dock layer (20); alpha must be > 0 (FR-DEFENSIVE-DEFAULTS; upstream #27).
     public static func isCovered(_ facts: TargetFacts) -> Bool {
         guard let target = facts.targetWindow else { return false }
         guard let top = facts.topWindowAtCursor else { return false }
@@ -35,60 +35,60 @@ public struct ClickEvaluator {
     /// Pure evaluation of one click observation against resolved facts.
     /// Mutating only in that it advances the debouncer's last-accepted timestamp.
     public mutating func decide(_ obs: ClickObservation, _ facts: TargetFacts) -> PolicyDecision {
-        // 1. Master disable (W3).
+        // Master disable (UC-EXCEPTION-UI).
         if !config.masterEnabled { return .skip(.disabled) }
 
-        // 2. Button capture filter (PR-ALL-BUTTONS). Tap always listens to all
-        //    buttons; when the toggle is off only left clicks proceed.
+        // Button capture filter (FR-ALL-BUTTONS). Tap always listens to all
+        // buttons; when the toggle is off only left clicks proceed.
         if !config.captureAllMouseButtons && obs.button != .left {
             return .skip(.buttonNotCaptured(obs.button))
         }
 
-        // 3. Fullscreen frontmost app (upstream #18).
+        // Fullscreen frontmost app (upstream #18).
         if facts.frontmostIsFullscreen && config.skipFullscreen { return .skip(.fullscreen) }
 
-        // 4. Debounce rapid clicks (upstream #1).
+        // Debounce rapid clicks (upstream #1).
         if config.debounceEnabled && !debouncer.accept(obs.timestamp, intervalMs: config.debounceIntervalMs) {
             return .skip(.debounce)
         }
 
-        // 4. Cursor-type skip list.
+        // Cursor-type skip list.
         if config.skipCursors && CursorPolicy.shouldSkip(facts.cursorKind) {
             return .skip(.cursor(facts.cursorKind))
         }
 
-        // 5. No target under cursor.
+        // No target under cursor.
         guard let target = facts.targetWindow else { return .skip(.noTarget) }
 
-        // 6. Excluded app (P4 seed: Steam, upstream #6).
+        // Excluded app (FR-SEED-EXCLUSIONS seed: Steam, upstream #6).
         if ExclusionList(bundleIDs: config.excludedBundleIDs).contains(bundleID: facts.targetOwnerBundleID) {
             return .skip(.excludedApp)
         }
 
-        // 7. Menu elements (upstream #12).
+        // Menu elements (upstream #12).
         if let role = facts.axElementRole, Self.menuRoles.contains(role), config.skipMenus {
             return .skip(.menuElement)
         }
 
-        // 8. Dialog windows (upstream #3).
+        // Dialog windows (upstream #3).
         if facts.targetIsDialog && config.skipDialogs { return .skip(.dialog) }
 
-        // 9. Special window titles (upstream #2).
+        // Special window titles (upstream #2).
         if config.skipSpecialTitles,
            let title = facts.targetWindowTitle,
            Self.specialTitles.contains(title) {
             return .skip(.specialWindowTitle(title))
         }
 
-        // 10. Covered by popup/menu layer (upstream #27) — unconditional per spec §3.
+        // Covered by popup/menu layer (FR-DEFENSIVE-DEFAULTS; upstream #27) — unconditional.
         if WindowLayerPolicy.isCovered(facts) { return .skip(.coveredByPopup) }
 
-        // 11. Already frontmost — nothing to raise (upstream #13).
+        // Already frontmost — nothing to raise (upstream #13).
         if let front = facts.frontmostWindowID, target.windowID == front {
             return .skip(.alreadyFocused)
         }
 
-        // 12. Raise the target window.
+        // Raise the target window.
         return .raiseWindow(pid: target.ownerPID, windowID: target.windowID)
     }
 }

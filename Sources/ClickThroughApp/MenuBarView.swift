@@ -1,4 +1,4 @@
-// MenuBarView.swift — status + master Disable/Enable toggle (WF-EXCEPTION-UI).
+// MenuBarView.swift — status + master Disable/Enable toggle (UC-EXCEPTION-UI).
 // Master toggle persists masterEnabled via ConfigStore (engine live-reloads).
 
 #if os(macOS)

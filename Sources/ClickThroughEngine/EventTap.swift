@@ -1,7 +1,7 @@
-// EventTap.swift — listen-only mouse-down tap (spec-code.md §5).
-// PR-ALL-BUTTONS: tap always listens to left/right/other mouse-down; button
+// EventTap.swift — listen-only mouse-down tap (spec-code.md, Engine Contracts).
+// FR-ALL-BUTTONS: tap always listens to left/right/other mouse-down; button
 // filtering is a policy-chain concern (toggling the setting never recreates the tap).
-// P1+P5: never swallows events; callback body only buffers + dispatches (< 100 µs budget).
+// FR-PASS-THROUGH+NFR-LOW-LATENCY: never swallows events; callback body only buffers + dispatches (< 100 µs budget).
 // Watchdog: event-driven re-enable on .tapDisabledByTimeout/.tapDisabledByUserInput
 // (mirrors upstream's 5s watchdog, but reactive instead of polled).
 
@@ -38,7 +38,7 @@ public final class EventTap {
 
     public func start() throws {
         guard tap == nil else { return }
-        // PR-ALL-BUTTONS: listen to every mouse-down button, always.
+        // FR-ALL-BUTTONS: listen to every mouse-down button, always.
         let mask = CGEventMask(
             (1 << CGEventType.leftMouseDown.rawValue) |
             (1 << CGEventType.rightMouseDown.rawValue) |
@@ -48,7 +48,7 @@ public final class EventTap {
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
             place: .headInsertEventTap,
-            options: .listenOnly, // P1: never modify or swallow
+            options: .listenOnly, // FR-PASS-THROUGH: never modify or swallow
             eventsOfInterest: mask,
             callback: { _, type, event, refcon -> Unmanaged<CGEvent>? in
                 guard let refcon else { return Unmanaged.passUnretained(event) }

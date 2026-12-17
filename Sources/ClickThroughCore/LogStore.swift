@@ -1,4 +1,4 @@
-// LogStore.swift — 500-entry ring buffer + optional file log (spec §4).
+// LogStore.swift — 500-entry ring buffer + optional file log (Config & Persistence).
 // Pure Foundation: file URL injected; Engine passes ~/Library/Logs/mac-click-through/main.log.
 
 import Foundation

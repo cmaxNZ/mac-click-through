@@ -1,12 +1,12 @@
-// Models.swift — value types shared between Engine and Core (spec-code.md §2).
-// Foundation-only: no Apple frameworks (dependency rule, spec-code.md §1).
+// Models.swift — value types shared between Engine and Core (spec-code.md, Data Models).
+// Foundation-only: no Apple frameworks (dependency rule, spec-code.md, Repository & Build Layout).
 
 import Foundation
 #if canImport(CoreGraphics)
 import CoreGraphics
 #endif
 
-/// Mouse button observed on a tap event (PR-ALL-BUTTONS).
+/// Mouse button observed on a tap event (FR-ALL-BUTTONS).
 public enum MouseButton: Equatable, Sendable {
     case left, right, other
 }
@@ -53,7 +53,7 @@ public enum CursorKind: Equatable, Sendable {
 public struct TargetFacts: Equatable, Sendable {
     /// Topmost eligible window under the cursor (candidate raise target).
     public let targetWindow: WindowDescriptor?
-    /// Topmost window at cursor for the covered-check (P3 layer rules).
+    /// Topmost window at cursor for the covered-check (FR-DEFENSIVE-DEFAULTS layer rules).
     public let topWindowAtCursor: WindowDescriptor?
     public let frontmostWindowID: UInt32?
     public let frontmostIsFullscreen: Bool
@@ -89,7 +89,7 @@ public struct TargetFacts: Equatable, Sendable {
     }
 }
 
-/// Why the evaluator declined to raise a window (spec-code.md §3 SkipReason).
+/// Why the evaluator declined to raise a window (spec-code.md, Policy Chain — SkipReason).
 public enum SkipReason: Equatable, Sendable {
     case disabled, fullscreen, debounce, cursor(CursorKind),
          excludedApp, dialog, menuElement, coveredByPopup,

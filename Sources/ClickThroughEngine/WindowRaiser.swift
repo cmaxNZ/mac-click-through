@@ -1,5 +1,5 @@
-// WindowRaiser.swift — the only mutation in the system (spec-code.md §5).
-// P2: AXUIElementPerformAction(kAXRaiseAction) ONLY. Never writes AXFocused
+// WindowRaiser.swift — the only mutation in the system (spec-code.md, Engine Contracts).
+// FR-READ-ONLY-AX: AXUIElementPerformAction(kAXRaiseAction) ONLY. Never writes AXFocused
 // or any attribute — upstream issue #8 (Full Keyboard Access corruption).
 // Apple-standards pass: no private/underscored APIs (dropped _AXUIElementGetWindow),
 // no force casts. AX windows are matched to the CG target by position/size
