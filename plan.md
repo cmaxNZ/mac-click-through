@@ -27,8 +27,8 @@ Session rules: spec-driven workflow per constitution. One atomic step at a time;
 - [x] S13: SettingsView.swift (exclusions UI, toggles, log view, debounce interval slider 10–500 ms, launch-at-login toggle) + OnboardingView.swift — Linux build green; SwiftUI compiles on macOS/CI. Rev: draft-then-commit with Save/Cancel buttons replace live-save (user request; documented in spec-code.md §6)
 
 ## Feature: Build & CI
-- [ ] S14: Scripts/build_app.sh (bundle + Info.plist + ad-hoc codesign)
-- [ ] S15: .github/workflows/ci.yml (push-to-main only; Linux Core tests + macOS .app artifact; concurrency cancel)
+- [x] S14: Scripts/build_app.sh (bundle + Info.plist + ad-hoc codesign) — bash -n verified on Linux; real run on macOS host/CI
+- [x] S15: .github/workflows/ci.yml (push-to-main only; Linux Core tests + macOS .app artifact; concurrency cancel) — YAML verified
 - [ ] S16: Scripts/MANUAL_TEST_CHECKLIST.md; push to main → CI green → user manual Mac validation
 - [ ] S17: Finalize specs (status COMPLETE), wipe plan.md per teardown rule
 
