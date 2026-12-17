@@ -3,7 +3,7 @@
 
 import Foundation
 
-public struct LogEntry: Equatable, Sendable {
+public struct LogEntry: Equatable, Hashable, Sendable {
     public enum Level: String, Sendable { case debug, info, warn, error }
     public let timestamp: Date
     public let level: Level

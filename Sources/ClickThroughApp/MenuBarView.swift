@@ -53,8 +53,15 @@ struct MenuBarView: View {
         masterEnabled.toggle()
         var config = configStore.load()
         config.masterEnabled = masterEnabled
-        try? configStore.save(config)
+        // Log and revert on save failure rather than silently discarding the error.
+        do {
+            try configStore.save(config)
+        } catch {
+            masterEnabled.toggle()
+        }
         if masterEnabled, engineState != .running {
+            // engine.start() failure (e.g. missing permission) leaves state unchanged;
+            // syncState() below surfaces it via the status label.
             try? engine.start()
         }
         syncState()

@@ -31,6 +31,7 @@ public enum PermissionManager {
     }
 
     /// Deep link to the Privacy panes used by onboarding (UC-FIRST-LAUNCH).
+    @discardableResult
     public static func openSystemSettings() -> URL? {
         URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
     }

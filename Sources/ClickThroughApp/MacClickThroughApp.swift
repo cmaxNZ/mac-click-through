@@ -55,6 +55,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// UC-FIRST-LAUNCH: present the permission onboarding window.
+    /// @MainActor: AppKit window creation and presentation require the main actor.
+    @MainActor
     private func showOnboarding() {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 420, height: 360),

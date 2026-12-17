@@ -44,12 +44,11 @@ public struct WindowRaiser {
         result.reserveCapacity(array.count)
         for element in array {
             // Guard the CF type before bridging — never force-cast CF values
-            // (same pattern as WindowResolver's parent walk). The force cast is
-            // permitted only because the CFGetTypeID guard above proves the type.
-            guard let cfElement = element as? CFTypeRef,
-                  CFGetTypeID(cfElement) == AXUIElementGetTypeID()
+            // (same pattern as WindowResolver's parent walk). CFGetTypeID takes
+            // Any? directly, so no redundant cast is needed before the check.
+            guard CFGetTypeID(element) == AXUIElementGetTypeID()
             else { continue }
-            result.append(cfElement as! AXUIElement)
+            result.append(element as! AXUIElement)
         }
         return result
     }
