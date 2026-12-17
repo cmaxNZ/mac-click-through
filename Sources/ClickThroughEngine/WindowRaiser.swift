@@ -43,12 +43,15 @@ public struct WindowRaiser {
         var result: [AXUIElement] = []
         result.reserveCapacity(array.count)
         for element in array {
-            // Guard the CF type before bridging — never force-cast CF values
-            // (same pattern as WindowResolver's parent walk). CFGetTypeID takes
-            // Any? directly, so no redundant cast is needed before the check.
-            guard CFGetTypeID(element) == AXUIElementGetTypeID()
+            // CFGetTypeID is class-constrained on Darwin, so it cannot take the
+            // raw Any element. Bridge via a conditional cast to the concrete
+            // class first (a genuine check — Any may hold non-AX values), then
+            // apply the CFGetTypeID guard per AC-CF-TYPE-GUARD. The cast also
+            // removes the need for a force cast when appending.
+            guard let axElement = element as? AXUIElement,
+                  CFGetTypeID(axElement) == AXUIElementGetTypeID()
             else { continue }
-            result.append(element as! AXUIElement)
+            result.append(axElement)
         }
         return result
     }
