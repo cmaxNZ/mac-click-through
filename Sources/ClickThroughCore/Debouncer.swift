@@ -24,4 +24,8 @@ public struct Debouncer: Equatable, Sendable {
 
     /// Test/reset hook.
     public mutating func reset() { lastAccepted = nil }
+
+    /// UI/engine defensive clamp: 10–500 ms (spec §6). Below the human
+    /// double-click floor (~80 ms), above key-repeat artifact territory (~30 ms).
+    public static func clampInterval(_ ms: Int) -> Int { min(500, max(10, ms)) }
 }

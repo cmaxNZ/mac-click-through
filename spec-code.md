@@ -178,7 +178,9 @@ Flow: `EventTap` → serial queue → `WindowResolver.resolve` → `ClickEvaluat
 
 - `LSUIElement = true` (menu-bar only, no Dock icon — default Q1).
 - `MenuBarExtra` with: status line (running/paused/needs-permission), **master Disable/Enable toggle** (persists `masterEnabled`), Settings…, Quit.
+- **Launch at login:** `launchAtLogin` config field (default false — never presume) + Settings toggle backed by `SMAppService.mainApp` (macOS 13+; S12).
 - `SettingsView`: excluded-apps list (add via bundle-ID text field or "capture frontmost" using `NSWorkspace.frontmostApplication.bundleIdentifier`), policy toggles bound to `PolicyConfig`, log list bound to `LogStore` ring.
+- **Debounce tuning (UI-exposed):** `debounceEnabled` toggle plus a `debounceIntervalMs` stepper/slider in Settings, range **10–500 ms** (default 50). Rationale: real human double-click floor is ~80–100 ms (Card/Moran/Newell GOMS data; aggressive users ~80 ms), so 50 ms suppresses only machine artifacts (duplicate events, key repeat ~30 ms); the range lets users trade artifact-filtering against responsiveness without editing config. Values below 10 ms are rejected by the UI (clamped); the model accepts any Int and the engine clamps defensively.
 - `OnboardingView`: shown while either permission missing; buttons → `PermissionManager.openSystemSettings()`.
 
 ## 7. Persistent Test Case (Tests/ClickThroughCoreTests)

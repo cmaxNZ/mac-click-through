@@ -18,6 +18,8 @@ public struct PolicyConfig: Codable, Equatable, Sendable {
     public var debounceEnabled: Bool = true     // upstream #1
     public var debounceIntervalMs: Int = 50
     public var loggingEnabled: Bool = true
+    /// macOS 13+ SMAppService registration; default false — never presume (spec §6).
+    public var launchAtLogin: Bool = false
 
     public init(
         schemaVersion: Int = 1,
@@ -30,7 +32,8 @@ public struct PolicyConfig: Codable, Equatable, Sendable {
         skipSpecialTitles: Bool = true,
         debounceEnabled: Bool = true,
         debounceIntervalMs: Int = 50,
-        loggingEnabled: Bool = true
+        loggingEnabled: Bool = true,
+        launchAtLogin: Bool = false
     ) {
         self.schemaVersion = schemaVersion
         self.masterEnabled = masterEnabled
@@ -43,12 +46,13 @@ public struct PolicyConfig: Codable, Equatable, Sendable {
         self.debounceEnabled = debounceEnabled
         self.debounceIntervalMs = debounceIntervalMs
         self.loggingEnabled = loggingEnabled
+        self.launchAtLogin = launchAtLogin
     }
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, masterEnabled, excludedBundleIDs, skipFullscreen,
              skipDialogs, skipMenus, skipCursors, skipSpecialTitles,
-             debounceEnabled, debounceIntervalMs, loggingEnabled
+             debounceEnabled, debounceIntervalMs, loggingEnabled, launchAtLogin
     }
 
     /// Tolerant decode: missing keys fall back to current defaults so old
@@ -67,5 +71,6 @@ public struct PolicyConfig: Codable, Equatable, Sendable {
         debounceEnabled = try c.decodeIfPresent(Bool.self, forKey: .debounceEnabled) ?? d.debounceEnabled
         debounceIntervalMs = try c.decodeIfPresent(Int.self, forKey: .debounceIntervalMs) ?? d.debounceIntervalMs
         loggingEnabled = try c.decodeIfPresent(Bool.self, forKey: .loggingEnabled) ?? d.loggingEnabled
+        launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? d.launchAtLogin
     }
 }

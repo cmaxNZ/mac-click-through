@@ -13,18 +13,18 @@ Session rules: spec-driven workflow per constitution. One atomic step at a time;
 - [x] S3: Debouncer.swift (injected timestamps, 50 ms boundary) + determinism test
 - [x] S4: CursorPolicy.swift (skip-list mapping) + tests
 - [x] S5: ExclusionList.swift (bundle-ID matching) + tests
-- [ ] S6: ClickEvaluator.swift (12-step chain, first-match-wins) + ordering tests
-- [ ] S7: Upstream bug regression fixtures (#27, #3, #12, #6, #1, cursor, #18, #13, #2) + layer-policy test
+- [x] S6: ClickEvaluator.swift (12-step chain, first-match-wins) + ordering tests
+- [x] S7: Upstream bug regression fixtures (#27, #3, #12, #6, #1, cursor, #18, #13, #2) + layer-policy test
 
 ## Feature: ClickThroughEngine (macOS SDK only — compile-verified on macOS/CI)
-- [ ] S8: ConfigStore.swift + LogStore.swift (JSON atomic write, ring buffer)
+- [x] S8: ConfigStore.swift + LogStore.swift (JSON atomic write, ring buffer) — in Core for headless testability; Engine injects macOS paths
 - [ ] S9: EventTap.swift (listen-only tap, serial queue, event-driven watchdog)
 - [ ] S10: WindowResolver.swift (CGWindowList + read-only AX, depth-20 parent walk)
 - [ ] S11: WindowRaiser.swift (kAXRaiseAction only) + PermissionManager.swift
 
 ## Feature: ClickThroughApp (SwiftUI menu bar)
 - [ ] S12: MacClickThroughApp.swift + MenuBarView.swift (master Disable/Enable, W3)
-- [ ] S13: SettingsView.swift (exclusions UI, toggles, log view) + OnboardingView.swift
+- [ ] S13: SettingsView.swift (exclusions UI, toggles, log view, debounce interval slider 10–500 ms, launch-at-login toggle) + OnboardingView.swift
 
 ## Feature: Build & CI
 - [ ] S14: Scripts/build_app.sh (bundle + Info.plist + ad-hoc codesign)

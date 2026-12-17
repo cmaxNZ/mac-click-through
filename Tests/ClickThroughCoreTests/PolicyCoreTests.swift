@@ -15,6 +15,7 @@ final class PolicyConfigTests: XCTestCase {
         XCTAssertEqual(c.excludedBundleIDs, ["com.valvesoftware.steam"]) // P4 seed
         XCTAssertEqual(c.debounceIntervalMs, 50)
         XCTAssertTrue(c.masterEnabled)
+        XCTAssertFalse(c.launchAtLogin) // never presume
         XCTAssertEqual(c.schemaVersion, 1)
     }
 
@@ -60,6 +61,14 @@ final class DebouncerTests: XCTestCase {
         XCTAssertTrue(d.accept(t0, intervalMs: 50))
         d.reset()
         XCTAssertTrue(d.accept(t0, intervalMs: 50))
+    }
+
+    func testClampIntervalBounds() {
+        XCTAssertEqual(Debouncer.clampInterval(50), 50)      // passes through
+        XCTAssertEqual(Debouncer.clampInterval(1), 10)       // below floor
+        XCTAssertEqual(Debouncer.clampInterval(9), 10)
+        XCTAssertEqual(Debouncer.clampInterval(1000), 500)   // above ceiling
+        XCTAssertEqual(Debouncer.clampInterval(-5), 10)
     }
 }
 
