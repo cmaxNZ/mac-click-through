@@ -1,6 +1,6 @@
 # Code-Level Spec: mac-click-through
 
-[STATUS: CODE-LEVEL SPEC - PENDING APPROVAL]
+[STATUS: CODE-LEVEL SPEC - APPROVED 2026-12-17]
 
 Derived from `spec-high.md` (APPROVED 2026-12-17). Principles P1–P5 govern all contracts below.
 
@@ -220,3 +220,4 @@ Manual companion: `Scripts/MANUAL_TEST_CHECKLIST.md` — short scripted session 
 - [2026-12-17] Code-level spec drafted from approved high-level spec (Status: CODE-LEVEL SPEC - PENDING APPROVAL).
 - [2026-12-17] User constraint: no GitHub Actions (cost concern). §8 rewritten: Linux-local dev + tests, macOS host (work Mac compile-only or local VM) for .app assembly. Linux Swift 6.4.3 toolchain installed via mise and verified (Foundation/CGPoint/CGRect OK).
 - [2026-12-17] Repo made public (github.com/cmaxNZ/mac-click-through) with MIT license, sole-owner policy (no external PRs), Issues disabled until release. CI decision reversed: public repo → Actions free; §8 updated to push-to-main-only CI (Core tests on Linux runner + macOS .app build, concurrency-canceled). User confirmed trigger scope: main only, no per-branch pushes.
+- [2026-12-17] Code-level spec APPROVED by user. Status flag updated; plan.md created; execution begins.

@@ -1,2 +1,4 @@
 [tools]
-swift = "6"
+# 6.4's SwiftBuild probes `ld -version_details` (Apple ld64 JSON) and fails
+# on Linux linkers — swiftlang/swift-build#1873. Pin to 6.3 until fixed.
+swift = "6.3"
