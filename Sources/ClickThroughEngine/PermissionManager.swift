@@ -1,4 +1,4 @@
-// PermissionManager.swift — TCC state + onboarding deep links (spec-code.md §5).
+// PermissionManager.swift — TCC state + onboarding deep links (spec-code.md, Engine Contracts).
 
 #if os(macOS)
 import ApplicationServices
@@ -13,17 +13,25 @@ public enum PermissionManager {
     }
 
     /// Input Monitoring (mouse) — required for CGEvent taps on modern macOS.
+    /// The SDK enum member is `kIOHIDAccessTypeGranted` (Granted/Denied/Unknown);
+    /// there is no `...Allowed` member.
     public static var isInputMonitoringGranted: Bool {
-        IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeAllowed
+        let granted = kIOHIDAccessTypeGranted
+        return IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == granted
     }
 
     /// One-time system prompt for Accessibility.
     public static func prompt() {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        // The SDK declares kAXTrustedCheckOptionPrompt as a global `var`, which
+        // Swift 6 strict concurrency refuses to let us reference from anywhere.
+        // Use its documented string value instead (identical key, no concurrency issue).
+        let promptKey = "AXTrustedCheckOptionPrompt"
+        let options = [promptKey: true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
     }
 
-    /// Deep link to the Privacy panes used by onboarding (S13).
+    /// Deep link to the Privacy panes used by onboarding (UC-FIRST-LAUNCH).
+    @discardableResult
     public static func openSystemSettings() -> URL? {
         URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
     }

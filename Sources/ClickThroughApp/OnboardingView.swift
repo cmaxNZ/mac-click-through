@@ -1,9 +1,10 @@
 // OnboardingView.swift — permission prompts while TCC grants are missing
-// (WF-FIRST-LAUNCH). Shown from the menu bar when engine state is
+// (UC-FIRST-LAUNCH). Shown from the menu bar when engine state is
 // .needsPermission; also surfaced via MenuBarView's "Grant Permissions…".
 
 #if os(macOS)
 import SwiftUI
+import AppKit
 import ClickThroughEngine
 
 struct OnboardingView: View {

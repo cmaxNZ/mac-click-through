@@ -1,16 +1,16 @@
-// PolicyConfig.swift — persisted user settings (spec-code.md §4).
+// PolicyConfig.swift — persisted user settings (spec-code.md, Config & Persistence).
 
 import Foundation
 
 public struct PolicyConfig: Codable, Equatable, Sendable {
-    /// Bumped on breaking shape changes; enables future migration (spec §4).
+    /// Bumped on breaking shape changes; enables future migration (Config & Persistence).
     public var schemaVersion: Int = 1
 
     public var masterEnabled: Bool = true
-    /// Capture all mouse buttons (PR-ALL-BUTTONS, user-directed). Tap always
+    /// Capture all mouse buttons (FR-ALL-BUTTONS, user-directed). Tap always
     /// listens to every button; this toggle only filters in the policy chain.
     public var captureAllMouseButtons: Bool = true
-    /// P4 seed from upstream bug catalog (Steam, upstream issue #6).
+    /// FR-SEED-EXCLUSIONS seed from upstream bug catalog (Steam, upstream issue #6).
     public var excludedBundleIDs: [String] = ["com.valvesoftware.steam"]
 
     public var skipFullscreen: Bool = true      // upstream #18
@@ -21,7 +21,7 @@ public struct PolicyConfig: Codable, Equatable, Sendable {
     public var debounceEnabled: Bool = true     // upstream #1
     public var debounceIntervalMs: Int = 50
     public var loggingEnabled: Bool = true
-    /// macOS 13+ SMAppService registration; default false — never presume (spec §6).
+    /// macOS 13+ SMAppService registration; default false — never presume (App Contracts).
     public var launchAtLogin: Bool = false
 
     public init(

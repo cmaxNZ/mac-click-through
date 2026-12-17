@@ -1,6 +1,6 @@
 #!/bin/bash
 # build_app.sh — assemble mac-click-through.app from a SwiftPM release build.
-# Run on macOS only (spec-code.md §8). Ad-hoc signed; TCC re-grants per rebuild.
+# Run on macOS only (spec-code.md, Build Pipeline). Ad-hoc signed; TCC re-grants per rebuild.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -8,6 +8,9 @@ cd "$(dirname "$0")/.."
 APP_NAME="MacClickThrough"
 BUNDLE_ID="nz.cmax.click-through"
 VERSION="${VERSION:-0.1.0}"
+# Apple requires the build version to differ from the marketing version;
+# CI supplies GITHUB_RUN_NUMBER, local builds fall back to a timestamp.
+BUILD_NUMBER="${GITHUB_RUN_NUMBER:-$(date +%s)}"
 BUILD_DIR=".build/release"
 APP_DIR="dist/${APP_NAME}.app"
 
@@ -30,16 +33,18 @@ cat > "$APP_DIR/Contents/Info.plist" << PLIST
     <key>CFBundleExecutable</key>      <string>mac-click-through</string>
     <key>CFBundlePackageType</key>     <string>APPL</string>
     <key>CFBundleShortVersionString</key> <string>${VERSION}</string>
-    <key>CFBundleVersion</key>         <string>${VERSION}</string>
+    <key>CFBundleVersion</key>         <string>${BUILD_NUMBER}</string>
     <key>LSMinimumSystemVersion</key>  <string>14.0</string>
     <key>LSUIElement</key>             <true/>
-    <key>NSPrincipalClass</key>        <string>NSApplication</string>
+    <key>NSHumanReadableCopyright</key> <string>Copyright © 2026 cmaxNZ. MIT License.</string>
 </dict>
 </plist>
 PLIST
 
-echo "==> ad-hoc codesign"
-codesign --force --deep --sign - "$APP_DIR"
+echo "==> ad-hoc codesign (executable first, then bundle — --deep is deprecated)"
+codesign --force --sign - "$APP_DIR/Contents/MacOS/mac-click-through"
+codesign --force --sign - "$APP_DIR"
+codesign --verify --strict --verbose=2 "$APP_DIR" 2>&1 | tail -1
 
 echo "==> zipping for distribution"
 ZIP_PATH="dist/${APP_NAME}-${VERSION}.zip"

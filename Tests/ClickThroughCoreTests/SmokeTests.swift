@@ -1,7 +1,7 @@
 import XCTest
 @testable import ClickThroughCore
 
-/// S1 smoke test: package scaffold compiles and value types behave.
+/// Smoke test: package scaffold compiles and value types behave.
 final class SmokeTests: XCTestCase {
     func testClickObservationEquality() {
         let a = ClickObservation(location: CGPoint(x: 10, y: 20), timestamp: Date(timeIntervalSince1970: 1))

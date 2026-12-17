@@ -1,7 +1,7 @@
-// EventTap.swift — listen-only mouse-down tap (spec-code.md §5).
-// PR-ALL-BUTTONS: tap always listens to left/right/other mouse-down; button
+// EventTap.swift — listen-only mouse-down tap (spec-code.md, Engine Contracts).
+// FR-ALL-BUTTONS: tap always listens to left/right/other mouse-down; button
 // filtering is a policy-chain concern (toggling the setting never recreates the tap).
-// P1+P5: never swallows events; callback body only buffers + dispatches (< 100 µs budget).
+// FR-PASS-THROUGH+NFR-LOW-LATENCY: never swallows events; callback body only buffers + dispatches (< 100 µs budget).
 // Watchdog: event-driven re-enable on .tapDisabledByTimeout/.tapDisabledByUserInput
 // (mirrors upstream's 5s watchdog, but reactive instead of polled).
 
@@ -13,7 +13,15 @@ import ClickThroughCore
 public final class EventTap {
     public enum TapError: Error { case permissionMissing, creationFailed }
 
-    private let handler: (ClickObservation) -> Void
+    /// Sound @unchecked Sendable: `fn` is set once at init and only ever invoked
+    /// from the serial queue. Boxes the handler so queue.async's @Sendable
+    /// capture check passes without making the caller's closure @Sendable.
+    private final class HandlerBox: @unchecked Sendable {
+        let fn: (ClickObservation) -> Void
+        init(_ fn: @escaping (ClickObservation) -> Void) { self.fn = fn }
+    }
+
+    private let handlerBox: HandlerBox
     private let queue = DispatchQueue(label: "clickthrough.tap", qos: .userInitiated)
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
@@ -22,7 +30,7 @@ public final class EventTap {
     /// `budgetLogger` receives WARN lines when the callback exceeds 100 µs.
     public init(handler: @escaping (ClickObservation) -> Void,
                 budgetLogger: @escaping (String) -> Void = { _ in }) {
-        self.handler = handler
+        handlerBox = HandlerBox(handler)
         self.budgetLogger = budgetLogger
     }
 
@@ -30,7 +38,7 @@ public final class EventTap {
 
     public func start() throws {
         guard tap == nil else { return }
-        // PR-ALL-BUTTONS: listen to every mouse-down button, always.
+        // FR-ALL-BUTTONS: listen to every mouse-down button, always.
         let mask = CGEventMask(
             (1 << CGEventType.leftMouseDown.rawValue) |
             (1 << CGEventType.rightMouseDown.rawValue) |
@@ -40,7 +48,7 @@ public final class EventTap {
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
             place: .headInsertEventTap,
-            options: .listenOnly, // P1: never modify or swallow
+            options: .listenOnly, // FR-PASS-THROUGH: never modify or swallow
             eventsOfInterest: mask,
             callback: { _, type, event, refcon -> Unmanaged<CGEvent>? in
                 guard let refcon else { return Unmanaged.passUnretained(event) }
@@ -86,7 +94,10 @@ public final class EventTap {
         default: button = .left
         }
         let obs = ClickObservation(location: location, timestamp: Date(), button: button)
-        queue.async { [handler] in handler(obs) }
+        // Capture the box value directly (not `handlerBox.fn` through self) so
+        // the @Sendable queue.async capture doesn't require explicit `self.`.
+        let box = handlerBox
+        queue.async { box.fn(obs) }
         let elapsedUs = Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1000
         if elapsedUs > 100 { budgetLogger("callback took \(Int(elapsedUs)) µs (> 100 µs budget)") }
     }

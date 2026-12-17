@@ -1,4 +1,4 @@
-# ci.yml — spec-code.md §8: push-to-main only (user constraint: no wasted
+# ci.yml — spec-code.md, Build Pipeline: push-to-main only (user constraint: no wasted
 # compute). Linux runs the Core test suite; macOS builds the .app artifact.
 # Tag pushes (v*) additionally publish a GitHub Release with the zipped .app.
 name: CI
@@ -18,16 +18,26 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       # v2 works on pinned ubuntu-24.04; v3 has a gpg-verification failure on runners.
+      # Note: setup-swift has no cache input (a `cache: true` here only draws a
+      # runner warning and does nothing). Toolchain caching, if wanted, needs an
+      # explicit actions/cache step around the toolchain install dir.
       - uses: swift-actions/setup-swift@v2
         with:
           swift-version: "6.0"
       - name: Core tests (headless)
         run: swift test
 
-  macos-app:
+  # Single macOS job, sequential steps: the debug typecheck is a fast-fail gate
+  # (AX/AppKit/SwiftUI are excluded from the Linux build, so Linux CI never
+  # typechecks them; debug fails on the same source errors ~1-2 min earlier than
+  # release). One runner instead of two parallel macos-latest jobs, and a failed
+  # gate skips build + packaging entirely.
+  macos-build:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Typecheck all targets (debug, fast-fail gate)
+        run: swift build -c debug
       - name: Build + assemble .app (version from tag)
         env:
           VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '0.1.0' }}

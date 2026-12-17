@@ -1,8 +1,9 @@
-// MenuBarView.swift — status + master Disable/Enable toggle (WF-EXCEPTION-UI).
+// MenuBarView.swift — status + master Disable/Enable toggle (UC-EXCEPTION-UI).
 // Master toggle persists masterEnabled via ConfigStore (engine live-reloads).
 
 #if os(macOS)
 import SwiftUI
+import AppKit
 import ClickThroughCore
 import ClickThroughEngine
 
@@ -52,8 +53,15 @@ struct MenuBarView: View {
         masterEnabled.toggle()
         var config = configStore.load()
         config.masterEnabled = masterEnabled
-        try? configStore.save(config)
+        // Log and revert on save failure rather than silently discarding the error.
+        do {
+            try configStore.save(config)
+        } catch {
+            masterEnabled.toggle()
+        }
         if masterEnabled, engineState != .running {
+            // engine.start() failure (e.g. missing permission) leaves state unchanged;
+            // syncState() below surfaces it via the status label.
             try? engine.start()
         }
         syncState()

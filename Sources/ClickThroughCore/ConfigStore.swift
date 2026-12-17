@@ -1,4 +1,4 @@
-// ConfigStore.swift — JSON persistence with atomic write (spec-code.md §4).
+// ConfigStore.swift — JSON persistence with atomic write (spec-code.md, Config & Persistence).
 // Pure Foundation: caller injects the storage directory; Engine passes
 // ~/Library/Application Support/mac-click-through/config.json on macOS.
 
@@ -9,7 +9,7 @@ public enum ConfigStoreError: Error { case writeFailed(String) }
 public final class ConfigStore {
     private let fileURL: URL
     private let queue = DispatchQueue(label: "configstore")
-    /// Called on the store's queue after every successful save (engine live-reload, spec §5).
+    /// Called on the store's queue after every successful save (engine live-reload, Engine Contracts).
     public var onChange: ((PolicyConfig) -> Void)?
     private var cached: PolicyConfig?
 

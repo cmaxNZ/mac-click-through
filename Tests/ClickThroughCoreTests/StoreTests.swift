@@ -1,7 +1,7 @@
 import XCTest
 @testable import ClickThroughCore
 
-// S8: ConfigStore atomic persistence + LogStore ring/file (spec §4, §7.3).
+// ConfigStore atomic persistence + LogStore ring/file (Config & Persistence; Persistent Test Case).
 final class StoreTests: XCTestCase {
     private var tmpDir: URL!
 

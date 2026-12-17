@@ -1,4 +1,4 @@
-// EngineController.swift — the §5 flow: EventTap → serial queue → WindowResolver
+// EngineController.swift — the Engine Contracts flow: EventTap → serial queue → WindowResolver
 // → ClickEvaluator.decide → WindowRaiser / LogStore. Owns config live-reload.
 
 #if os(macOS)
@@ -55,7 +55,7 @@ public final class EngineController {
         logStore.log(.info, "tap stopped")
     }
 
-    // Runs on the tap's serial background queue (spec §5).
+    // Runs on the tap's serial background queue (Engine Contracts).
     private func handle(_ obs: ClickObservation) {
         guard evaluator.config.masterEnabled else { return }
         let facts = resolver.resolve(obs)

@@ -1,4 +1,4 @@
-// ExclusionList.swift — UI-managed excluded apps (spec P4).
+// ExclusionList.swift — UI-managed excluded apps (spec FR-SEED-EXCLUSIONS).
 
 import Foundation
 

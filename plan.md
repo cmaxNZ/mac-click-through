@@ -4,7 +4,7 @@ Session rules: spec-driven workflow per constitution. One atomic step at a time;
 
 ## Session governing rules
 - **Status:** WIP
-- **Requirements & Acceptance Criteria:** derived from approved `spec-high.md` (P1–P5) and `spec-code.md` (§1–§9).
+- **Requirements & Acceptance Criteria:** derived from approved `spec-high.md` (FR-*/NFR-*/UC-* requirements) and `spec-code.md`.
 - **Implementation Steps:**
 
 ## Feature: ClickThroughCore (pure logic, headless-testable)
@@ -20,11 +20,11 @@ Session rules: spec-driven workflow per constitution. One atomic step at a time;
 - [x] S8: ConfigStore.swift + LogStore.swift (JSON atomic write, ring buffer) — in Core for headless testability; Engine injects macOS paths
 - [x] S9: EventTap.swift (listen-only tap, serial queue, event-driven watchdog) — Linux build green (os(macOS) guard); real compile verified on CI
 - [x] S10: WindowResolver.swift (CGWindowList + read-only AX, depth-20 parent walk) — Linux build green; real compile on CI
-- [x] S11: WindowRaiser.swift (kAXRaiseAction only) + PermissionManager.swift + EngineController.swift (§5 flow glue)
+- [x] S11: WindowRaiser.swift (kAXRaiseAction only) + PermissionManager.swift + EngineController.swift (Engine Contracts flow glue)
 
 ## Feature: ClickThroughApp (SwiftUI menu bar)
-- [x] S12: MacClickThroughApp.swift + MenuBarView.swift (master Disable/Enable, WF-EXCEPTION-UI) — app target added to Package.swift; Linux no-op main; SwiftUI compiles on macOS/CI
-- [x] S13: SettingsView.swift (exclusions UI, toggles, log view, debounce interval slider 10–500 ms, launch-at-login toggle) + OnboardingView.swift — Linux build green; SwiftUI compiles on macOS/CI. Rev: draft-then-commit with Save/Cancel buttons replace live-save (user request; documented in spec-code.md §6)
+- [x] S12: MacClickThroughApp.swift + MenuBarView.swift (master Disable/Enable, UC-EXCEPTION-UI) — app target added to Package.swift; Linux no-op main; SwiftUI compiles on macOS/CI
+- [x] S13: SettingsView.swift (exclusions UI, toggles, log view, debounce interval slider 10–500 ms, launch-at-login toggle) + OnboardingView.swift — Linux build green; SwiftUI compiles on macOS/CI. Rev: draft-then-commit with Save/Cancel buttons replace live-save (user request; documented in spec-code.md, App Contracts)
 
 ## Feature: Build & CI
 - [x] S14: Scripts/build_app.sh (bundle + Info.plist + ad-hoc codesign) — bash -n verified on Linux; real run on macOS host/CI

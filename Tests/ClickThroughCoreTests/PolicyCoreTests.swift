@@ -1,7 +1,7 @@
 import XCTest
 @testable import ClickThroughCore
 
-// S2: PolicyConfig round-trip + seed defaults (spec §7.3).
+// PolicyConfig round-trip + seed defaults (Config & Persistence; Persistent Test Case).
 final class PolicyConfigTests: XCTestCase {
     func testRoundTripEquality() throws {
         let original = PolicyConfig()
@@ -12,11 +12,11 @@ final class PolicyConfigTests: XCTestCase {
 
     func testSeedDefaults() {
         let c = PolicyConfig()
-        XCTAssertEqual(c.excludedBundleIDs, ["com.valvesoftware.steam"]) // P4 seed
+        XCTAssertEqual(c.excludedBundleIDs, ["com.valvesoftware.steam"]) // FR-SEED-EXCLUSIONS seed
         XCTAssertEqual(c.debounceIntervalMs, 50)
         XCTAssertTrue(c.masterEnabled)
         XCTAssertFalse(c.launchAtLogin) // never presume
-        XCTAssertTrue(c.captureAllMouseButtons) // PR-ALL-BUTTONS default
+        XCTAssertTrue(c.captureAllMouseButtons) // FR-ALL-BUTTONS default
         XCTAssertEqual(c.schemaVersion, 1)
     }
 
@@ -42,7 +42,7 @@ final class PolicyConfigTests: XCTestCase {
     }
 }
 
-// S3: Debouncer determinism, boundary at exactly 50 ms (spec §7.4).
+// Debouncer determinism, boundary at exactly 50 ms (spec-code.md, Persistent Test Case).
 final class DebouncerTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 1_000)
 
@@ -85,7 +85,7 @@ final class DebouncerTests: XCTestCase {
     }
 }
 
-// S4: Cursor skip list (spec §7.2 cursor fixture).
+// Cursor skip list (spec-code.md, Persistent Test Case cursor fixture).
 final class CursorPolicyTests: XCTestCase {
     func testKnownBadCursorsSkip() {
         for kind in [CursorKind.resize, .notAllowed, .contextualMenu,
@@ -100,7 +100,7 @@ final class CursorPolicyTests: XCTestCase {
     }
 }
 
-// S5: Exclusion matching (case-insensitive, nil-safe).
+// Exclusion matching (case-insensitive, nil-safe).
 final class ExclusionListTests: XCTestCase {
     func testSeedExcludesSteam() {
         let list = ExclusionList(bundleIDs: PolicyConfig().excludedBundleIDs)

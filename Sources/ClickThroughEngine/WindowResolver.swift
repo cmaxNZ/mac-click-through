@@ -1,5 +1,5 @@
-// WindowResolver.swift — read-only target resolution (spec-code.md §5).
-// P2: never writes AX attributes. CGWindowList for descriptors, system-wide AX
+// WindowResolver.swift — read-only target resolution (spec-code.md, Engine Contracts).
+// FR-READ-ONLY-AX: never writes AX attributes. CGWindowList for descriptors, system-wide AX
 // for role/dialog facts, AXParent walk (depth ≤ 20, upstream parity) for the
 // window ancestor matched back to a CG window by bounds (±2px, upstream).
 
@@ -18,7 +18,7 @@ public struct WindowResolver {
         let point = obs.location
         let windows = onScreenWindows()
 
-        // Topmost window at cursor (covered-check, spec step 10).
+        // Topmost window at cursor (covered-check, FR-DEFENSIVE-DEFAULTS).
         let topWindow = windows.first { $0.bounds.contains(point) }
 
         // System-wide AX element under cursor (role + dialog facts).
@@ -35,19 +35,19 @@ public struct WindowResolver {
         }
         let bundleID = targetWindow.flatMap { bundleIDForPID($0.ownerPID) }
 
-        // Title: optional (needs Screen Recording TCC); null degrades gracefully (§5).
+        // Title: optional (needs Screen Recording TCC); null degrades gracefully (Engine Contracts).
         let title = axWindow.flatMap { stringAttribute($0, kAXTitleAttribute) }
 
         return TargetFacts(
             targetWindow: targetWindow,
             topWindowAtCursor: topWindow,
-            targetOwnerBundleID: bundleID,
-            targetIsDialog: isDialog,
-            targetWindowTitle: title,
-            axElementRole: role,
-            frontmostIsFullscreen: frontmostIsFullscreen(),
             frontmostWindowID: frontmostWindowID(windows: windows),
-            cursorKind: currentCursorKind()
+            frontmostIsFullscreen: frontmostIsFullscreen(),
+            cursorKind: currentCursorKind(),
+            axElementRole: role,
+            targetIsDialog: isDialog,
+            targetOwnerBundleID: bundleID,
+            targetWindowTitle: title
         )
     }
 
@@ -56,11 +56,12 @@ public struct WindowResolver {
     private func onScreenWindows() -> [WindowDescriptor] {
         let infos = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[CFString: Any]] ?? []
         return infos.compactMap { info in
-            guard let number = info[kCGWindowNumber as String] as? Int,
-                  let pid = info[kCGWindowOwnerPID as String] as? Int32,
-                  let layer = info[kCGWindowLayer as String] as? Int,
-                  let alpha = info[kCGWindowAlpha as String] as? Double,
-                  let dict = info[kCGWindowBounds as String] as? [String: Any],
+            // Keys are CFString constants — subscript directly, no `as String`.
+            guard let number = info[kCGWindowNumber] as? Int,
+                  let pid = info[kCGWindowOwnerPID] as? Int32,
+                  let layer = info[kCGWindowLayer] as? Int,
+                  let alpha = info[kCGWindowAlpha] as? Double,
+                  let dict = info[kCGWindowBounds] as? [String: Any],
                   let x = dict["X"] as? Double, let y = dict["Y"] as? Double,
                   let w = dict["Width"] as? Double, let h = dict["Height"] as? Double
             else { return nil }
@@ -90,12 +91,14 @@ public struct WindowResolver {
         var posValue: CFTypeRef?; var sizeValue: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &posValue) == .success,
               AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &sizeValue) == .success,
-              CFGetTypeID(posValue as CFType) == AXValueGetTypeID(),
-              CFGetTypeID(sizeValue as CFType) == AXValueGetTypeID()
+              let posValue, CFGetTypeID(posValue) == AXValueGetTypeID(),
+              let sizeValue, CFGetTypeID(sizeValue) == AXValueGetTypeID()
         else { return nil }
         var pos = CGPoint.zero; var size = CGSize.zero
-        AXValueGetValue((posValue as! AXValue), .cgPoint, &pos)
-        AXValueGetValue((sizeValue as! AXValue), .cgSize, &size)
+        // Type was verified by the CFGetTypeID guards above, so the force cast
+        // cannot trap; the Boolean result is checked regardless.
+        guard AXValueGetValue(posValue as! AXValue, .cgPoint, &pos),
+              AXValueGetValue(sizeValue as! AXValue, .cgSize, &size) else { return nil }
         return CGRect(origin: pos, size: size)
     }
 
@@ -132,6 +135,8 @@ public struct WindowResolver {
         guard AXUIElementCopyAttributeValue(axApp, "AXFullScreen" as CFString, &value) == .success else {
             return false
         }
+        // Guard the CF type before bridging — never force-cast CF values.
+        guard let value, CFGetTypeID(value) == CFBooleanGetTypeID() else { return false }
         if let boolValue = value as? Bool { return boolValue }
         return CFBooleanGetValue((value as! CFBoolean))
     }

@@ -1,5 +1,5 @@
 // SettingsView.swift — exclusions UI, policy toggles, debounce slider,
-// launch-at-login, log view (spec-code.md §6, WF-EXCEPTION-UI).
+// launch-at-login, log view (spec-code.md, App Contracts; UC-EXCEPTION-UI).
 
 #if os(macOS)
 import SwiftUI
