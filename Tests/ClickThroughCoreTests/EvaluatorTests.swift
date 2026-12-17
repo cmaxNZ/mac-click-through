@@ -195,3 +195,45 @@ final class UpstreamRegressionTests: XCTestCase {
         XCTAssertEqual(WindowLayerPolicy.isCovered(TargetFacts(targetWindow: target, topWindowAtCursor: target)), false)
     }
 }
+
+/// R9 (plan.md): the exclusion matcher is cached in ClickEvaluator and rebuilt
+/// only when `config` is assigned — assignment invalidates, removal re-enables.
+final class ExclusionCacheTests: XCTestCase {
+    private let obs = ClickObservation(location: CGPoint(x: 5, y: 5), timestamp: Date(timeIntervalSince1970: 10_000))
+
+    private func win() -> WindowDescriptor {
+        WindowDescriptor(windowID: 1, ownerPID: 2, layer: 0, alpha: 1.0,
+                         bounds: CGRect(x: 0, y: 0, width: 100, height: 100))
+    }
+
+    /// Debounce is disabled in these fixtures so repeated same-timestamp
+    /// clicks reach the exclusion check (debounce precedes it in the chain).
+    private func config(excluded: [String]) -> PolicyConfig {
+        PolicyConfig(excludedBundleIDs: excluded, debounceEnabled: false)
+    }
+
+    func testInitialConfigExclusionApplies() {
+        var e = ClickEvaluator(config: config(excluded: ["com.example.app"]))
+        let facts = TargetFacts(targetWindow: win(), targetOwnerBundleID: "com.example.app")
+        XCTAssertEqual(e.decide(obs, facts), .skip(.excludedApp))
+    }
+
+    func testConfigAssignmentInvalidatesCache() {
+        var e = ClickEvaluator(config: config(excluded: ["com.example.app"]))
+        let facts = TargetFacts(targetWindow: win(), targetOwnerBundleID: "com.example.app")
+        XCTAssertEqual(e.decide(obs, facts), .skip(.excludedApp))
+        // Same app raises once the exclusion is removed via config assignment.
+        e.config = config(excluded: [])
+        XCTAssertEqual(e.decide(obs, facts), .raiseWindow(pid: 2, windowID: 1))
+        // Re-added exclusion skips again (cache follows every assignment).
+        e.config = config(excluded: ["com.example.app"])
+        XCTAssertEqual(e.decide(obs, facts), .skip(.excludedApp))
+    }
+
+    func testCacheMatchIsCaseInsensitiveAfterAssignment() {
+        var e = ClickEvaluator(config: config(excluded: []))
+        e.config = config(excluded: ["Com.Example.App"])
+        let facts = TargetFacts(targetWindow: win(), targetOwnerBundleID: "com.example.app")
+        XCTAssertEqual(e.decide(obs, facts), .skip(.excludedApp))
+    }
+}

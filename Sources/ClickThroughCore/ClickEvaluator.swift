@@ -18,10 +18,25 @@ public struct WindowLayerPolicy {
 }
 
 public struct ClickEvaluator {
-    public var config: PolicyConfig
+    /// Cached case-insensitive exclusion matcher (R9 / plan.md): rebuilt only
+    /// when `config` is assigned, so `decide()` no longer allocates a Set per
+    /// click. The `didSet` observer on `config` is the sole rebuild point —
+    /// no write path can leave the cache stale. Engine serializes config
+    /// writes and `decide()` on one queue (AUD-RACE-EVALUATOR), so no
+    /// synchronization is needed here.
+    private var exclusions: ExclusionList
+
+    public var config: PolicyConfig {
+        didSet {
+            exclusions = ExclusionList(bundleIDs: config.excludedBundleIDs)
+        }
+    }
     public var debouncer: Debouncer
 
     public init(config: PolicyConfig = PolicyConfig(), debouncer: Debouncer = Debouncer()) {
+        // Property observers do not fire during initialization — seed the
+        // cache first so it is never observed uninitialized.
+        self.exclusions = ExclusionList(bundleIDs: config.excludedBundleIDs)
         self.config = config
         self.debouncer = debouncer
     }
@@ -61,7 +76,8 @@ public struct ClickEvaluator {
         guard let target = facts.targetWindow else { return .skip(.noTarget) }
 
         // Excluded app (FR-SEED-EXCLUSIONS seed: Steam, upstream #6).
-        if ExclusionList(bundleIDs: config.excludedBundleIDs).contains(bundleID: facts.targetOwnerBundleID) {
+        // Matcher cached at config-assignment time (R9) — no per-click rebuild.
+        if exclusions.contains(bundleID: facts.targetOwnerBundleID) {
             return .skip(.excludedApp)
         }
 
