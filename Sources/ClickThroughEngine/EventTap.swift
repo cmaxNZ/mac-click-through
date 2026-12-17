@@ -94,7 +94,10 @@ public final class EventTap {
         default: button = .left
         }
         let obs = ClickObservation(location: location, timestamp: Date(), button: button)
-        queue.async { handlerBox.fn(obs) }
+        // Capture the box value directly (not `handlerBox.fn` through self) so
+        // the @Sendable queue.async capture doesn't require explicit `self.`.
+        let box = handlerBox
+        queue.async { box.fn(obs) }
         let elapsedUs = Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1000
         if elapsedUs > 100 { budgetLogger("callback took \(Int(elapsedUs)) µs (> 100 µs budget)") }
     }
