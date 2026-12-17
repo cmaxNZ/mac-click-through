@@ -27,6 +27,18 @@ jobs:
       - name: Core tests (headless)
         run: swift test
 
+  # Fast compile-error gate for the macOS-only code (AX/AppKit/SwiftUI are
+  # excluded from the Linux build, so Linux CI never typechecks them). Debug
+  # build is faster than release and fails on the same source errors; runs
+  # parallel to core-tests so a bad cast surfaces in ~1-2 min, before the
+  # release build + packaging in macos-app.
+  macos-typecheck:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Typecheck all targets (debug)
+        run: swift build -c debug
+
   macos-app:
     runs-on: macos-latest
     steps:
