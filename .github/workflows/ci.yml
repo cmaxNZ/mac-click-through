@@ -1,0 +1,49 @@
+# ci.yml — spec-code.md §8: push-to-main only (user constraint: no wasted
+# compute). Linux runs the Core test suite; macOS builds the .app artifact.
+# Tag pushes (v*) additionally publish a GitHub Release with the zipped .app.
+name: CI
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.0"
+      - name: Core tests (headless)
+        run: swift test
+
+  macos-app:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build + assemble .app (version from tag)
+        env:
+          VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '0.1.0' }}
+        run: Scripts/build_app.sh
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MacClickThrough-app
+          path: dist/MacClickThrough.app
+      - name: Publish Release (tag pushes only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ github.ref_name }}" \
+            dist/MacClickThrough-*.zip \
+            --title "${{ github.ref_name }}" \
+            --generate-notes
+
+permissions:
+  contents: write

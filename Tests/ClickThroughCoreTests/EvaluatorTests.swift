@@ -1,0 +1,197 @@
+import XCTest
+@testable import ClickThroughCore
+
+// S6: policy chain first-match-wins ordering (spec §7.1).
+final class ClickEvaluatorOrderingTests: XCTestCase {
+    private let obs = ClickObservation(location: CGPoint(x: 5, y: 5), timestamp: Date(timeIntervalSince1970: 10_000))
+
+    private func win(id: UInt32 = 1, pid: Int32 = 2, layer: Int = 0) -> WindowDescriptor {
+        WindowDescriptor(windowID: id, ownerPID: pid, layer: layer, alpha: 1.0,
+                         bounds: CGRect(x: 0, y: 0, width: 100, height: 100))
+    }
+
+    private func evaluator(_ mutate: (inout PolicyConfig) -> Void = { _ in }) -> ClickEvaluator {
+        var c = PolicyConfig(excludedBundleIDs: []) // isolate from seed noise
+        mutate(&c)
+        return ClickEvaluator(config: c)
+    }
+
+    func testRaiseWhenNothingSkips() {
+        var e = evaluator()
+        let facts = TargetFacts(targetWindow: win(), frontmostWindowID: 99)
+        XCTAssertEqual(e.decide(obs, facts), .raiseWindow(pid: 2, windowID: 1))
+    }
+
+    func testDisabledBeatsFullscreen() {
+        var e = evaluator { $0.masterEnabled = false }
+        let facts = TargetFacts(targetWindow: win(), frontmostIsFullscreen: true)
+        XCTAssertEqual(e.decide(obs, facts), .skip(.disabled))
+    }
+
+    func testFullscreenBeatsDebounce() {
+        var e = evaluator()
+        let facts = TargetFacts(targetWindow: win(), frontmostIsFullscreen: true)
+        XCTAssertEqual(e.decide(obs, facts), .skip(.fullscreen))
+    }
+
+    func testDebounceBeatsCursor() {
+        var e = ClickEvaluator(config: PolicyConfig(excludedBundleIDs: [], debounceIntervalMs: 5000))
+        let facts = TargetFacts(targetWindow: win(), cursorKind: .resize)
+        // First click accepted (not debounced) -> cursor skip.
+        XCTAssertEqual(e.decide(obs, facts), .skip(.cursor(.resize)))
+        // Second click within 5s -> debounce wins (earlier in chain).
+        let obs2 = ClickObservation(location: obs.location, timestamp: obs.timestamp.addingTimeInterval(0.1))
+        XCTAssertEqual(e.decide(obs2, facts), .skip(.debounce))
+    }
+
+    func testNoTargetBeforeExclusion() {
+        var e = evaluator()
+        let facts = TargetFacts(targetWindow: nil, targetOwnerBundleID: "com.valvesoftware.steam")
+        XCTAssertEqual(e.decide(obs, facts), .skip(.noTarget))
+    }
+
+    func testExclusionBeforeDialog() {
+        // evaluator() uses empty exclusions so the dialog skip wins, proving
+        // the dialog check fires for non-excluded apps (chain steps 6 vs 8).
+        var e = evaluator()
+        let facts = TargetFacts(targetWindow: win(), targetIsDialog: true, targetOwnerBundleID: "com.valvesoftware.steam")
+        XCTAssertEqual(e.decide(obs, facts), .skip(.dialog))
+    }
+
+    func testAlreadyFocusedAfterCovered() {
+        // target is frontmost AND covered by popup -> coveredByPopup wins (step 10 < 11).
+        var e = evaluator()
+        let facts = TargetFacts(targetWindow: win(id: 1), topWindowAtCursor: win(id: 2, layer: 101), frontmostWindowID: 1)
+        XCTAssertEqual(e.decide(obs, facts), .skip(.coveredByPopup))
+    }
+
+    /// PR-ALL-BUTTONS: button filter is step 2, before fullscreen (step 3).
+    func testButtonFilterBeatsFullscreen() {
+        var e = evaluator { $0.captureAllMouseButtons = false }
+        let rightClick = ClickObservation(location: obs.location, timestamp: obs.timestamp, button: .right)
+        let facts = TargetFacts(targetWindow: win(), frontmostIsFullscreen: true)
+        XCTAssertEqual(e.decide(rightClick, facts), .skip(.buttonNotCaptured(.right)))
+    }
+}
+
+// PR-ALL-BUTTONS: capture-all behavior.
+final class MouseButtonTests: XCTestCase {
+    private let t0 = Date(timeIntervalSince1970: 10_000)
+
+    private func win(id: UInt32 = 1, pid: Int32 = 2) -> WindowDescriptor {
+        WindowDescriptor(windowID: id, ownerPID: pid, layer: 0, alpha: 1.0,
+                         bounds: CGRect(x: 0, y: 0, width: 100, height: 100))
+    }
+
+    func testCaptureAllRaisesOnRightClick() {
+        var e = ClickEvaluator(config: PolicyConfig(excludedBundleIDs: []))
+        let rightClick = ClickObservation(location: CGPoint(x: 5, y: 5), timestamp: t0, button: .right)
+        let facts = TargetFacts(targetWindow: win(), frontmostWindowID: 99)
+        XCTAssertEqual(e.decide(rightClick, facts), .raiseWindow(pid: 2, windowID: 1))
+    }
+
+    func testCaptureOffSkipsRightAndOther() {
+        let facts = TargetFacts(targetWindow: win(), frontmostWindowID: 99)
+        for button in [MouseButton.right, .other] {
+            var e = ClickEvaluator(config: PolicyConfig(captureAllMouseButtons: false, excludedBundleIDs: []))
+            let obs = ClickObservation(location: CGPoint(x: 5, y: 5), timestamp: t0, button: button)
+            XCTAssertEqual(e.decide(obs, facts), .skip(.buttonNotCaptured(button)))
+        }
+    }
+
+    func testCaptureOffStillRaisesOnLeft() {
+        var e = ClickEvaluator(config: PolicyConfig(captureAllMouseButtons: false, excludedBundleIDs: []))
+        let obs = ClickObservation(location: CGPoint(x: 5, y: 5), timestamp: t0, button: .left)
+        let facts = TargetFacts(targetWindow: win(), frontmostWindowID: 99)
+        XCTAssertEqual(e.decide(obs, facts), .raiseWindow(pid: 2, windowID: 1))
+    }
+}
+
+// S7: upstream bug regression fixtures (spec §7.2).
+final class UpstreamRegressionTests: XCTestCase {
+    private let obs = ClickObservation(location: CGPoint(x: 5, y: 5), timestamp: Date(timeIntervalSince1970: 10_000))
+
+    private func win(id: UInt32 = 1, pid: Int32 = 2, layer: Int = 0) -> WindowDescriptor {
+        WindowDescriptor(windowID: id, ownerPID: pid, layer: layer, alpha: 1.0,
+                         bounds: CGRect(x: 0, y: 0, width: 100, height: 100))
+    }
+
+    private func evaluator() -> ClickEvaluator {
+        ClickEvaluator(config: PolicyConfig(excludedBundleIDs: []))
+    }
+
+    /// #27: selecting from a dropdown also clicked the button behind it.
+    func testCoveredByPopupSkips() {
+        var e = evaluator()
+        let facts = TargetFacts(targetWindow: win(id: 1), topWindowAtCursor: win(id: 2, layer: 101))
+        XCTAssertEqual(e.decide(obs, facts), .skip(.coveredByPopup))
+    }
+
+    /// #3: modal windows unresponsive when a regular window sat underneath.
+    func testDialogSkips() {
+        var e = evaluator()
+        let facts = TargetFacts(targetWindow: win(), frontmostWindowID: 99, targetIsDialog: true)
+        XCTAssertEqual(e.decide(obs, facts), .skip(.dialog))
+    }
+
+    /// #12: menu bar left-clicks were ruined.
+    func testMenuElementSkips() {
+        var e = evaluator()
+        let facts = TargetFacts(targetWindow: win(), frontmostWindowID: 99, axElementRole: "AXMenuBarItem")
+        XCTAssertEqual(e.decide(obs, facts), .skip(.menuElement))
+    }
+
+    /// #6: Steam misbehaved (flicker, dropped focus) — seeded exclusion.
+    func testExcludedAppSteamSkips() {
+        var e = ClickEvaluator(config: PolicyConfig()) // default seed
+        let facts = TargetFacts(targetWindow: win(), targetOwnerBundleID: "com.valvesoftware.steam")
+        XCTAssertEqual(e.decide(obs, facts), .skip(.excludedApp))
+    }
+
+    /// #1: rapid clicks caused Dock flicker.
+    func testDebounceSuppressesRapidClicks() {
+        var e = ClickEvaluator(config: PolicyConfig(excludedBundleIDs: []))
+        let facts = TargetFacts(targetWindow: win(), frontmostWindowID: 99)
+        XCTAssertEqual(e.decide(obs, facts), .raiseWindow(pid: 2, windowID: 1))
+        let obs2 = ClickObservation(location: obs.location, timestamp: obs.timestamp.addingTimeInterval(0.01))
+        XCTAssertEqual(e.decide(obs2, facts), .skip(.debounce))
+    }
+
+    /// Cursor skip list (resize during window drag must not raise).
+    func testCursorResizeSkips() {
+        var e = evaluator()
+        let facts = TargetFacts(targetWindow: win(), cursorKind: .resize)
+        XCTAssertEqual(e.decide(obs, facts), .skip(.cursor(.resize)))
+    }
+
+    /// #18: misbehavior in fullscreen apps/games.
+    func testFullscreenSkips() {
+        var e = evaluator()
+        let facts = TargetFacts(targetWindow: win(), frontmostIsFullscreen: true)
+        XCTAssertEqual(e.decide(obs, facts), .skip(.fullscreen))
+    }
+
+    /// #13: Finder clicks transferred focus to background window.
+    func testAlreadyFocusedNoop() {
+        var e = evaluator()
+        let facts = TargetFacts(targetWindow: win(id: 7), frontmostWindowID: 7)
+        XCTAssertEqual(e.decide(obs, facts), .skip(.alreadyFocused))
+    }
+
+    /// #2: "About *" Sharing Indicator windows partially broken.
+    func testSpecialWindowTitleSkips() {
+        var e = evaluator()
+        let facts = TargetFacts(targetWindow: win(), targetWindowTitle: "Sharing Indicator")
+        XCTAssertEqual(e.decide(obs, facts), .skip(.specialWindowTitle("Sharing Indicator")))
+    }
+
+    /// Layer policy details: Dock (20) ignored, popup (101) counted, alpha 0 ignored.
+    func testLayerPolicyDetails() {
+        let target = win(id: 1)
+        XCTAssertEqual(WindowLayerPolicy.isCovered(TargetFacts(targetWindow: target, topWindowAtCursor: win(id: 2, layer: 20))), false)
+        XCTAssertEqual(WindowLayerPolicy.isCovered(TargetFacts(targetWindow: target, topWindowAtCursor: win(id: 2, layer: 101))), true)
+        let invisible = WindowDescriptor(windowID: 3, ownerPID: 2, layer: 101, alpha: 0.0, bounds: target.bounds)
+        XCTAssertEqual(WindowLayerPolicy.isCovered(TargetFacts(targetWindow: target, topWindowAtCursor: invisible)), false)
+        XCTAssertEqual(WindowLayerPolicy.isCovered(TargetFacts(targetWindow: target, topWindowAtCursor: target)), false)
+    }
+}

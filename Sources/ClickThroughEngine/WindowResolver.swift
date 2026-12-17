@@ -1,0 +1,169 @@
+// WindowResolver.swift — read-only target resolution (spec-code.md §5).
+// P2: never writes AX attributes. CGWindowList for descriptors, system-wide AX
+// for role/dialog facts, AXParent walk (depth ≤ 20, upstream parity) for the
+// window ancestor matched back to a CG window by bounds (±2px, upstream).
+
+#if os(macOS)
+import ApplicationServices
+import AppKit
+import CoreGraphics
+import Foundation
+import ClickThroughCore
+
+public struct WindowResolver {
+    public init() {}
+
+    /// Resolves everything ClickEvaluator needs for one click. All reads.
+    public func resolve(_ obs: ClickObservation) -> TargetFacts {
+        let point = obs.location
+        let windows = onScreenWindows()
+
+        // Topmost window at cursor (covered-check, spec step 10).
+        let topWindow = windows.first { $0.bounds.contains(point) }
+
+        // System-wide AX element under cursor (role + dialog facts).
+        let systemWide = AXUIElementCreateSystemWide()
+        var axElement: AXUIElement?
+        AXUIElementCopyElementAtPosition(systemWide, Float(point.x), Float(point.y), &axElement)
+        let role = axElement.flatMap { stringAttribute($0, kAXRoleAttribute) }
+        let isDialog = axElement.map { isDialogElement($0) } ?? false
+
+        // Walk up to the AXWindow ancestor; match it to a CG window by bounds.
+        let axWindow = axElement.flatMap { windowAncestor(of: $0) }
+        let targetWindow = axWindow.flatMap { rectAttribute($0) }.flatMap {
+            matchByBounds($0, in: windows)
+        }
+        let bundleID = targetWindow.flatMap { bundleIDForPID($0.ownerPID) }
+
+        // Title: optional (needs Screen Recording TCC); null degrades gracefully (§5).
+        let title = axWindow.flatMap { stringAttribute($0, kAXTitleAttribute) }
+
+        return TargetFacts(
+            targetWindow: targetWindow,
+            topWindowAtCursor: topWindow,
+            targetOwnerBundleID: bundleID,
+            targetIsDialog: isDialog,
+            targetWindowTitle: title,
+            axElementRole: role,
+            frontmostIsFullscreen: frontmostIsFullscreen(),
+            frontmostWindowID: frontmostWindowID(windows: windows),
+            cursorKind: currentCursorKind()
+        )
+    }
+
+    // MARK: - CGWindowList
+
+    private func onScreenWindows() -> [WindowDescriptor] {
+        let infos = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[CFString: Any]] ?? []
+        return infos.compactMap { info in
+            guard let number = info[kCGWindowNumber as String] as? Int,
+                  let pid = info[kCGWindowOwnerPID as String] as? Int32,
+                  let layer = info[kCGWindowLayer as String] as? Int,
+                  let alpha = info[kCGWindowAlpha as String] as? Double,
+                  let dict = info[kCGWindowBounds as String] as? [String: Any],
+                  let x = dict["X"] as? Double, let y = dict["Y"] as? Double,
+                  let w = dict["Width"] as? Double, let h = dict["Height"] as? Double
+            else { return nil }
+            return WindowDescriptor(
+                windowID: UInt32(number), ownerPID: pid, layer: layer, alpha: alpha,
+                bounds: CGRect(x: x, y: y, width: w, height: h))
+        }
+    }
+
+    private func matchByBounds(_ rect: CGRect, in windows: [WindowDescriptor]) -> WindowDescriptor? {
+        // CGWindowList is front-to-back, so first match is topmost.
+        windows.first { abs($0.bounds.origin.x - rect.origin.x) <= 2
+                     && abs($0.bounds.origin.y - rect.origin.y) <= 2
+                     && abs($0.bounds.width - rect.width) <= 2
+                     && abs($0.bounds.height - rect.height) <= 2 }
+    }
+
+    // MARK: - Read-only AX helpers
+
+    private func stringAttribute(_ element: AXUIElement, _ attr: String) -> String? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, attr as CFString, &value) == .success else { return nil }
+        return value as? String
+    }
+
+    private func rectAttribute(_ element: AXUIElement) -> CGRect? {
+        var posValue: CFTypeRef?; var sizeValue: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &posValue) == .success,
+              AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &sizeValue) == .success,
+              CFGetTypeID(posValue as CFType) == AXValueGetTypeID(),
+              CFGetTypeID(sizeValue as CFType) == AXValueGetTypeID()
+        else { return nil }
+        var pos = CGPoint.zero; var size = CGSize.zero
+        AXValueGetValue((posValue as! AXValue), .cgPoint, &pos)
+        AXValueGetValue((sizeValue as! AXValue), .cgSize, &size)
+        return CGRect(origin: pos, size: size)
+    }
+
+    private func isDialogElement(_ element: AXUIElement) -> Bool {
+        let subrole = stringAttribute(element, kAXSubroleAttribute)
+        return subrole == (kAXDialogSubrole as String) || subrole == (kAXSystemDialogSubrole as String)
+    }
+
+    private func windowAncestor(of element: AXUIElement) -> AXUIElement? {
+        var current = element
+        for _ in 0..<20 { // upstream parity: max depth 20
+            var value: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(current, kAXParentAttribute as CFString, &value) == .success,
+                  let parent = value, CFGetTypeID(parent) == AXUIElementGetTypeID()
+            else { return nil }
+            current = parent as! AXUIElement
+            if stringAttribute(current, kAXRoleAttribute) == (kAXWindowRole as String) {
+                return current
+            }
+        }
+        return nil
+    }
+
+    // MARK: - Process / frontmost facts
+
+    private func bundleIDForPID(_ pid: Int32) -> String? {
+        NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+    }
+
+    private func frontmostIsFullscreen() -> Bool {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return false }
+        let axApp = AXUIElementCreateApplication(app.processIdentifier)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(axApp, "AXFullScreen" as CFString, &value) == .success else {
+            return false
+        }
+        if let boolValue = value as? Bool { return boolValue }
+        return CFBooleanGetValue((value as! CFBoolean))
+    }
+
+    private func frontmostWindowID(windows: [WindowDescriptor]) -> UInt32? {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
+        return windows.first { $0.ownerPID == app.processIdentifier }?.windowID
+    }
+
+    /// Conservative cursor mapping: only known-bad shapes map to a skip kind;
+    /// anything unrecognized is .unknown, which CursorPolicy does NOT skip.
+    private func currentCursorKind() -> CursorKind {
+        let name = String(describing: type(of: NSCursor.current))
+        switch name {
+        case "NSResizeRightCursor", "NSResizeLeftCursor", "NSResizeUpCursor",
+             "NSResizeDownCursor", "NSResizeRightAndLeftCursor", "NSResizeUpAndDownCursor",
+             "NSResizeRightUpCursor", "NSResizeRightDownCursor",
+             "NSResizeLeftUpCursor", "NSResizeLeftDownCursor":
+            return .resize
+        case "NSOperationNotAllowedCursor":
+            return .notAllowed
+        case "NSClosedHandCursor":
+            return .closedHand
+        case "NSCrosshairCursor":
+            return .crosshair
+        case "NSDraggingCursor":
+            return .dragOperation
+        case "NSArrowCursor":
+            return .normal
+        default:
+            return .unknown
+        }
+    }
+}
+#endif
