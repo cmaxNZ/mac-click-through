@@ -1,4 +1,4 @@
-# ci.yml — spec-code.md §8: push-to-main only (user constraint: no wasted
+# ci.yml — spec-code.md, Build Pipeline: push-to-main only (user constraint: no wasted
 # compute). Linux runs the Core test suite; macOS builds the .app artifact.
 # Tag pushes (v*) additionally publish a GitHub Release with the zipped .app.
 name: CI
@@ -18,12 +18,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       # v2 works on pinned ubuntu-24.04; v3 has a gpg-verification failure on runners.
-      # cache: true caches the toolchain tarball between runs (~40s saved per run;
-      # look for "Cache restored/not found" lines in this step's log to verify).
+      # Note: setup-swift has no cache input (a `cache: true` here only draws a
+      # runner warning and does nothing). Toolchain caching, if wanted, needs an
+      # explicit actions/cache step around the toolchain install dir.
       - uses: swift-actions/setup-swift@v2
         with:
           swift-version: "6.0"
-          cache: true
       - name: Core tests (headless)
         run: swift test
 
