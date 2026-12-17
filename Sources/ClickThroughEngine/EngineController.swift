@@ -12,18 +12,35 @@ import AppKit
 import ClickThroughCore
 
 public final class EngineController {
-    public enum State { case stopped, running, needsPermission }
+    /// Sendable: the value crosses the main-thread delivery hop in `state.didSet`
+    /// (strict concurrency, AC-STRICT-CONCURRENCY).
+    public enum State: Sendable { case stopped, running, needsPermission }
 
     public private(set) var state: State = .stopped {
         didSet {
             // AUD-STATE-OFFMAIN: deliver on main — consumers (menu/settings UI)
-            // mutate @State, which is main-thread-only.
+            // mutate @State, which is main-thread-only. The callback is @Sendable
+            // and State is Sendable, so the hop is race-free under strict
+            // concurrency (CI typecheck gate, 2026-12-18).
             let callback = onStateChange
             let newState = state
             DispatchQueue.main.async { callback?(newState) }
         }
     }
-    public var onStateChange: ((State) -> Void)?
+    /// @Sendable so the main-thread delivery hop above is strict-concurrency
+    /// clean; UI subscribers capture main-thread-only wrappers (SwiftUI @State
+    /// is Sendable), so this does not constrain any legitimate subscriber.
+    public var onStateChange: (@Sendable (State) -> Void)?
+
+    /// tapQueue-owned evaluator container (AUD-RACE-EVALUATOR, plan.md R2):
+    /// click handling and config reloads touch this only on tapQueue, so no
+    /// synchronization is needed on the hot click path (queue-ownership, not a
+    /// lock). `@unchecked` because mutation is serialized by tapQueue ownership,
+    /// not by an internal lock — the box itself adds no thread safety.
+    private final class EvaluatorBox: @unchecked Sendable {
+        var evaluator: ClickEvaluator
+        init(_ evaluator: ClickEvaluator) { self.evaluator = evaluator }
+    }
 
     private let configStore: ConfigStore
     private let logStore: LogStore
@@ -33,21 +50,26 @@ public final class EngineController {
     /// handling and config reloads both run here, so no synchronization is
     /// needed on the hot click path (queue-ownership, not a lock).
     private let tapQueue = DispatchQueue(label: "clickthrough.tap", qos: .userInitiated)
-    private var evaluator: ClickEvaluator
+    private let evaluatorBox: EvaluatorBox
     private var tap: EventTap?
 
     public init(configStore: ConfigStore, logStore: LogStore) {
         self.configStore = configStore
         self.logStore = logStore
-        self.evaluator = ClickEvaluator(config: configStore.load())
+        self.evaluatorBox = EvaluatorBox(ClickEvaluator(config: configStore.load()))
         configStore.onChange = { [weak self] config in
             guard let self else { return }
             // AUD-RACE-EVALUATOR: ConfigStore invokes onChange on its own queue
             // (inside queue.sync), so the hop to tapQueue is mandatory — this
             // is the only writer of `evaluator.config` outside init. The
             // assignment's didSet rebuilds the cached ExclusionList (R9).
-            self.tapQueue.async { self.evaluator.config = config }
-            self.logStore.log(.info, "config reloaded")
+            // The tapQueue hop captures only Sendable values (box/queue/store),
+            // never `self` — strict concurrency (CI typecheck gate, 2026-12-18).
+            let box = self.evaluatorBox
+            let queue = self.tapQueue
+            let log = self.logStore
+            queue.async { box.evaluator.config = config }
+            log.log(.info, "config reloaded")
         }
     }
 
@@ -80,11 +102,12 @@ public final class EngineController {
         logStore.log(.info, "tap stopped")
     }
 
-    // Runs on tapQueue — the single owner of `evaluator` (AUD-RACE-EVALUATOR).
+    // Runs on tapQueue — the single owner of evaluatorBox.evaluator
+    // (AUD-RACE-EVALUATOR).
     private func handle(_ obs: ClickObservation, _ snapshot: AppKitSnapshot) {
-        guard evaluator.config.masterEnabled else { return }
+        guard evaluatorBox.evaluator.config.masterEnabled else { return }
         let facts = resolver.resolve(obs, snapshot)
-        let decision = evaluator.decide(obs, facts)
+        let decision = evaluatorBox.evaluator.decide(obs, facts)
         let detail = describe(facts, snapshot)
         switch decision {
         case .raiseWindow(let pid, let windowID):

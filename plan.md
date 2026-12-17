@@ -33,7 +33,7 @@ Session rules: spec-driven workflow per constitution. One atomic step at a time;
 - [ ] S17: Finalize specs (status COMPLETE), wipe plan.md per teardown rule
 
 ## Feature: Manual-Verification Defect Remediation (S16 findings — 2026-12-18)
-- **Status:** WIP — R1–R3 implemented (Option B, approved 2026-12-18); pending macOS typecheck + manual verification. R9 DONE (approved 2026-12-18; suite 49/49 green incl. ExclusionCacheTests). R4–R8 still pending approval.
+- **Status:** WIP — R1–R3 implemented (Option B, approved 2026-12-18); CI typecheck gate flagged strict-concurrency errors in EngineController (sending non-Sendable callback/state to main hop; self-capture in tapQueue hop) — fixed via `State: Sendable` + `@Sendable` callback + tapQueue-owned `EvaluatorBox`; pending CI re-run + manual verification. R9 DONE (approved 2026-12-18; suite 49/49 green incl. ExclusionCacheTests). R4–R8 still pending approval.
 - **Context:** S16 manual Mac validation surfaced an app-wide crash (SIGSEGV in `objc_release` / `objc_autoreleasePoolPop` from `NSApplication run`, top frame `WindowResolver`) plus broken Log tab and overlapping toolbar text. Full-threading + unsafe-memory audit of all sources completed; findings below with stable IDs (`AUD-*`).
 
 ### Findings
