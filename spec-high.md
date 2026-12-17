@@ -61,7 +61,7 @@ Default excluded apps seeded from the upstream bug catalog: **Steam** (`com.valv
 ### WF-EXCEPTION-UI — Managing exceptions & quick disable via UI
 1. User opens the menu-bar dropdown: shows live status (running / paused / needs permission) and a **master Disable/Enable toggle** — one click pauses click-through entirely (e.g. before playing a game), one click resumes. State persists across relaunches.
 2. User opens Settings from the menu-bar item.
-3. **Excluded apps list:** add by pasting a bundle ID, or "add frontmost app" capture; remove/toggle entries. Changes apply immediately, no reload.
+3. **Excluded apps list:** add by pasting a bundle ID, or "add frontmost app" capture; remove/toggle entries. Edits are made on a draft; **Save** commits them (applied immediately to the running engine, no reload), **Cancel** discards.
 4. **Policy toggles:** fullscreen skip, dialog skip, cursor-type skip, debounce on/off, logging on/off.
 5. **Log view:** in-app scrolling log (replaces `tail -f ~/Library/Logs/...`).
 
@@ -102,3 +102,5 @@ Default excluded apps seeded from the upstream bug catalog: **Steam** (`com.valv
 - [2026-12-17] User feedback: added explicit master Disable/Enable toggle in menu-bar dropdown (WF-EXCEPTION-UI) for quick pausing during games; state persists across relaunches.
 - [2026-12-17] User feedback: added PR-LOW-LATENCY performance requirement — listen-only tap + O(1) callback with background processing, to keep click latency negligible during games.
 - [2026-12-17] TCC discussion: full feature requires Input Monitoring + Accessibility (no public API bypass); TCC-free fallback added to backlog. User has admin rights on work Mac for granting. **High-level spec approved — proceeding to code-level spec.**
+- [2026-12-17] Requirements renumbered to stable semantic IDs (PR-*, WF-*) per user request.
+- [2026-12-17] User feedback: Settings uses draft-then-commit (Save/Cancel) instead of live-save; WF-EXCEPTION-UI step 3 updated.
