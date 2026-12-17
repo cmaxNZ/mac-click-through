@@ -1,5 +1,10 @@
 // EngineController.swift — the Engine Contracts flow: EventTap → serial queue → WindowResolver
 // → ClickEvaluator.decide → WindowRaiser / LogStore. Owns config live-reload.
+// Threading model (plan.md R1–R3, Option B): the tap callback runs on the main
+// run loop and captures main-thread-only AppKit facts (AppKitSnapshot); all
+// AX/CG work and evaluation run on tapQueue. tapQueue is the single owner of
+// `evaluator` — config reloads hop through it, so the hot click path needs no
+// synchronization (queue-ownership, not a lock).
 
 #if os(macOS)
 import Foundation
@@ -10,7 +15,13 @@ public final class EngineController {
     public enum State { case stopped, running, needsPermission }
 
     public private(set) var state: State = .stopped {
-        didSet { onStateChange?(state) }
+        didSet {
+            // AUD-STATE-OFFMAIN: deliver on main — consumers (menu/settings UI)
+            // mutate @State, which is main-thread-only.
+            let callback = onStateChange
+            let newState = state
+            DispatchQueue.main.async { callback?(newState) }
+        }
     }
     public var onStateChange: ((State) -> Void)?
 
@@ -18,6 +29,10 @@ public final class EngineController {
     private let logStore: LogStore
     private let resolver = WindowResolver()
     private let raiser = WindowRaiser()
+    /// Single owner of `evaluator` (AUD-RACE-EVALUATOR, plan.md R2): click
+    /// handling and config reloads both run here, so no synchronization is
+    /// needed on the hot click path (queue-ownership, not a lock).
+    private let tapQueue = DispatchQueue(label: "clickthrough.tap", qos: .userInitiated)
     private var evaluator: ClickEvaluator
     private var tap: EventTap?
 
@@ -27,20 +42,27 @@ public final class EngineController {
         self.evaluator = ClickEvaluator(config: configStore.load())
         configStore.onChange = { [weak self] config in
             guard let self else { return }
-            self.evaluator.config = config
+            // AUD-RACE-EVALUATOR: ConfigStore invokes onChange on its own queue
+            // (inside queue.sync), so the hop to tapQueue is mandatory — this
+            // is the only writer of `evaluator.config` outside init. The
+            // assignment's didSet rebuilds the cached ExclusionList (R9).
+            self.tapQueue.async { self.evaluator.config = config }
             self.logStore.log(.info, "config reloaded")
         }
     }
 
     deinit { stop() }
 
+    /// Call on the main thread: EventTap attaches its run-loop source to the
+    /// main run loop (AUD-TAP-TEARDOWN); EventTap.start asserts this.
     public func start() throws {
         guard state != .running else { return }
         guard PermissionManager.isAccessibilityTrusted else {
             state = .needsPermission
             throw EventTap.TapError.permissionMissing
         }
-        let tap = EventTap(handler: { [weak self] obs in self?.handle(obs) },
+        let tap = EventTap(handler: { [weak self] obs, snapshot in self?.handle(obs, snapshot) },
+                           queue: tapQueue,
                            budgetLogger: { [logStore] msg in logStore.log(.warn, msg) })
         try tap.start()
         self.tap = tap
@@ -49,18 +71,21 @@ public final class EngineController {
     }
 
     public func stop() {
+        // AUD-TAP-TEARDOWN: EventTap.stop() disables + detaches on the run loop
+        // the source was added to (main) — no queue.sync here, so this is safe
+        // from any thread (including deinit) and actually stops delivery.
         tap?.stop()
         tap = nil
         state = .stopped
         logStore.log(.info, "tap stopped")
     }
 
-    // Runs on the tap's serial background queue (Engine Contracts).
-    private func handle(_ obs: ClickObservation) {
+    // Runs on tapQueue — the single owner of `evaluator` (AUD-RACE-EVALUATOR).
+    private func handle(_ obs: ClickObservation, _ snapshot: AppKitSnapshot) {
         guard evaluator.config.masterEnabled else { return }
-        let facts = resolver.resolve(obs)
+        let facts = resolver.resolve(obs, snapshot)
         let decision = evaluator.decide(obs, facts)
-        let detail = describe(facts)
+        let detail = describe(facts, snapshot)
         switch decision {
         case .raiseWindow(let pid, let windowID):
             raiser.raise(pid: pid, windowID: windowID)
@@ -70,12 +95,14 @@ public final class EngineController {
         }
     }
 
-    /// One-line target description for logs: app name + bundle ID, window ID,
-    /// and state flags. App name is resolved best-effort (nil without NSWorkspace access).
-    private func describe(_ facts: TargetFacts) -> String {
+    /// One-line target description for logs (FR-LOG-DECISION-FORMAT): app name +
+    /// bundle ID, window ID, and state flags. Name/bundle ID come from the
+    /// main-thread-captured snapshot — no NSWorkspace call in the log path
+    /// (plan.md R1 refinement).
+    private func describe(_ facts: TargetFacts, _ snapshot: AppKitSnapshot) -> String {
         var parts: [String] = []
         let name = facts.targetOwnerBundleID.flatMap { bundleID in
-            NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == bundleID }?.localizedName
+            snapshot.apps.first { $0.bundleID == bundleID }?.name
         }
         if let name {
             parts.append("\"\(name)\" (\(facts.targetOwnerBundleID ?? "?"))")

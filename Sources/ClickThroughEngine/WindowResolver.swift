@@ -5,7 +5,6 @@
 
 #if os(macOS)
 import ApplicationServices
-import AppKit
 import CoreGraphics
 import Foundation
 import ClickThroughCore
@@ -14,7 +13,11 @@ public struct WindowResolver {
     public init() {}
 
     /// Resolves everything ClickEvaluator needs for one click. All reads.
-    public func resolve(_ obs: ClickObservation) -> TargetFacts {
+    /// `snapshot` carries the main-thread-captured AppKit facts (AUD-THREAD-APPKIT,
+    /// plan.md R1): frontmost PID, cursor kind, and the running-app map for
+    /// off-main lookups. No NSWorkspace/NSCursor/NSRunningApplication calls here —
+    /// they are main-thread-only and crash the app when autoreleased off-main.
+    public func resolve(_ obs: ClickObservation, _ snapshot: AppKitSnapshot) -> TargetFacts {
         let point = obs.location
         let windows = onScreenWindows()
 
@@ -33,7 +36,7 @@ public struct WindowResolver {
         let targetWindow = axWindow.flatMap { rectAttribute($0) }.flatMap {
             matchByBounds($0, in: windows)
         }
-        let bundleID = targetWindow.flatMap { bundleIDForPID($0.ownerPID) }
+        let bundleID = targetWindow.flatMap { bundleIDForPID($0.ownerPID, in: snapshot) }
 
         // Title: optional (needs Screen Recording TCC); null degrades gracefully (Engine Contracts).
         let title = axWindow.flatMap { stringAttribute($0, kAXTitleAttribute) }
@@ -41,9 +44,9 @@ public struct WindowResolver {
         return TargetFacts(
             targetWindow: targetWindow,
             topWindowAtCursor: topWindow,
-            frontmostWindowID: frontmostWindowID(windows: windows),
-            frontmostIsFullscreen: frontmostIsFullscreen(),
-            cursorKind: currentCursorKind(),
+            frontmostWindowID: frontmostWindowID(windows: windows, frontmostPID: snapshot.frontmostPID),
+            frontmostIsFullscreen: frontmostIsFullscreen(frontmostPID: snapshot.frontmostPID),
+            cursorKind: snapshot.cursorKind,
             axElementRole: role,
             targetIsDialog: isDialog,
             targetOwnerBundleID: bundleID,
@@ -122,15 +125,15 @@ public struct WindowResolver {
         return nil
     }
 
-    // MARK: - Process / frontmost facts
+    // MARK: - Snapshot-backed lookups (AUD-THREAD-APPKIT: no AppKit off-main)
 
-    private func bundleIDForPID(_ pid: Int32) -> String? {
-        NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+    private func bundleIDForPID(_ pid: Int32, in snapshot: AppKitSnapshot) -> String? {
+        snapshot.apps.first { $0.pid == pid }?.bundleID
     }
 
-    private func frontmostIsFullscreen() -> Bool {
-        guard let app = NSWorkspace.shared.frontmostApplication else { return false }
-        let axApp = AXUIElementCreateApplication(app.processIdentifier)
+    private func frontmostIsFullscreen(frontmostPID: Int32?) -> Bool {
+        guard let pid = frontmostPID else { return false }
+        let axApp = AXUIElementCreateApplication(pid)
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(axApp, "AXFullScreen" as CFString, &value) == .success else {
             return false
@@ -141,15 +144,16 @@ public struct WindowResolver {
         return CFBooleanGetValue((value as! CFBoolean))
     }
 
-    private func frontmostWindowID(windows: [WindowDescriptor]) -> UInt32? {
-        guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
-        return windows.first { $0.ownerPID == app.processIdentifier }?.windowID
+    private func frontmostWindowID(windows: [WindowDescriptor], frontmostPID: Int32?) -> UInt32? {
+        guard let pid = frontmostPID else { return nil }
+        return windows.first { $0.ownerPID == pid }?.windowID
     }
 
     /// Conservative cursor mapping: only known-bad shapes map to a skip kind;
     /// anything unrecognized is .unknown, which CursorPolicy does NOT skip.
-    private func currentCursorKind() -> CursorKind {
-        let name = String(describing: type(of: NSCursor.current))
+    /// Pure string→kind mapping; `AppKitSnapshot.capture` reads NSCursor.current
+    /// on the main thread and passes the name here (AUD-THREAD-APPKIT).
+    public static func cursorKind(named name: String) -> CursorKind {
         switch name {
         case "NSResizeRightCursor", "NSResizeLeftCursor", "NSResizeUpCursor",
              "NSResizeDownCursor", "NSResizeRightAndLeftCursor", "NSResizeUpAndDownCursor",
