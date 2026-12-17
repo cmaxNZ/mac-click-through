@@ -223,14 +223,29 @@ Manual companion: `Scripts/MANUAL_TEST_CHECKLIST.md` — short scripted session 
 - **macOS artifact builds (manual fallback):** `Scripts/build_app.sh` can also be run on a macOS host (work Mac compile-only, or local VM).
 - Note: ad-hoc signing means TCC must be re-granted after each rebuild unless a stable self-signed identity is used (backlog). CI artifacts are unsigned/ad-hoc, suitable for testing.
 
-## 9. Assumptions & Limitations
+## 9. Apple Platform Conformance Standards (user-directed 2026-12-17)
+
+All platform code (Engine + App) and the build pipeline must comply, enforced in review and by grep sweeps (`as!`, `try!`, `fatalError`, `unsafeBitCast`, `_silgen`, `noescape`). Rationale: apply the same standards the App Store enforces, even though we distribute ad-hoc — it keeps the codebase portable to a notarized distribution path later (backlog).
+
+| ID | Standard | Concrete rule |
+|---|---|---|
+| QC-NO-PRIVATE-API | No private/underscored APIs | Never reference `_`-prefixed symbols (e.g. `_AXUIElementGetWindow`) or use `@_silgen_name` — the #1 App Store rejection cause and a silent-breakage risk. Where upstream used one, use a public-API equivalent (e.g. AX window matching by position/size ±2px). |
+| QC-NO-FORCE-UNWRAP | No unguarded force unwraps/casts | No `try!`, `fatalError`, `unsafeBitCast`. `as!` permitted **only** immediately after an explicit `CFGetTypeID(...)` guard proving the type (CF bridging pattern); every such site carries a comment naming the guard. |
+| QC-CF-TYPE-GUARD | CF values are type-guarded before use | `CFGetTypeID` checks before every bridge (`CFArray`, `AXUIElement`, `AXValue`, `CFBoolean`). Never assume `CFTypeRef` content. |
+| QC-NO-DEPRECATED | No deprecated APIs | Includes `codesign --deep` (deprecated): sign executable first, then bundle, then `codesign --verify --strict`. |
+| QC-STRICT-CONCURRENCY | Swift 6 strict-concurrency clean | No shared-mutable-global references (Swift 6 rejects `extern` global vars like `kAXTrustedCheckOptionPrompt` — bind their documented string values instead); tap closures capture only Sendable boxes; no unnecessary `nonisolated(unsafe)`. |
+| QC-INFO-PLIST | Info.plist per Apple requirements | `CFBundleVersion` distinct from `CFBundleShortVersionString` (CI: `GITHUB_RUN_NUMBER`; local: timestamp fallback); `NSHumanReadableCopyright` present; no unneeded keys (`NSPrincipalClass` removed — not required for SwiftUI lifecycle apps). |
+| QC-VERSION-ALIGN | Single deployment target | `Package.swift` platforms floor == `LSMinimumSystemVersion` (currently macOS 14.0); newer-API usage guarded with `#available` (e.g. `SMAppService` @ 13.0). |
+| QC-ERROR-HANDLING | Explicit failure paths | Platform APIs checked via `guard ... == .success` / optional binding; failures degrade gracefully (skip/return) and are logged — never crash the tap or UI. |
+
+## 10. Assumptions & Limitations
 
 - Assumptions: menu-bar-only app; SwiftUI; in-app + file log; unsigned/ad-hoc build (recommended defaults, unchallenged at sign-off).
 - `CGEventSourceButtonState`/cursor-type fidelity on all macOS versions: validate on device (WF-RESILIENCE checklist).
 - Window titles may be unavailable without Screen Recording TCC; special-title skip degrades to no-op in that case.
 - We do not replicate upstream's `hs.window.list()` ordering semantics exactly; CGWindowList back-to-front order is used directly.
 
-## 10. Execution Context Log
+## 11. Execution Context Log
 - [2026-12-17] Code-level spec drafted from approved high-level spec (Status: CODE-LEVEL SPEC - PENDING APPROVAL).
 - [2026-12-17] User constraint: no GitHub Actions (cost concern). §8 rewritten: Linux-local dev + tests, macOS host (work Mac compile-only or local VM) for .app assembly. Linux Swift 6.4.3 toolchain installed via mise and verified (Foundation/CGPoint/CGRect OK).
 - [2026-12-17] Repo made public (github.com/cmaxNZ/mac-click-through) with MIT license, sole-owner policy (no external PRs), Issues disabled until release. CI decision reversed: public repo → Actions free; §8 updated to push-to-main-only CI (Core tests on Linux runner + macOS .app build, concurrency-canceled). User confirmed trigger scope: main only, no per-branch pushes.
@@ -239,3 +254,4 @@ Manual companion: `Scripts/MANUAL_TEST_CHECKLIST.md` — short scripted session 
 - [2026-12-17] §6: settings commit model changed to draft-then-commit per user request — Save (⌘S) commits draft via ConfigStore, Cancel (⌘.) closes window discarding draft. Implemented in SettingsView.swift (S13 rev).
 - [2026-12-17] LOG-DECISION-FORMAT added per user request: decision logs carry app name + bundle ID, window/pid, state flags, and RAISE/SKIP decision. Implemented in EngineController.describe(); also reflected in spec-high.md WF-EXCEPTION-UI step 5.
 - [2026-12-17] Restructured per user request: decision-log requirement promoted to standalone **PR-LOG-DECISION-FORMAT** in spec-high.md §2; §5 now references it (implementation note only, no restatement). WF-EXCEPTION-UI step 5 points to the PR.
+- [2026-12-17] §9 added per user directive ("apply Apple App Store standards here"): QC-NO-PRIVATE-API, QC-NO-FORCE-UNWRAP, QC-CF-TYPE-GUARD, QC-NO-DEPRECATED, QC-STRICT-CONCURRENCY, QC-INFO-PLIST, QC-VERSION-ALIGN, QC-ERROR-HANDLING. Full audit applied in commit 8f21f90 (dropped _AXUIElementGetWindow/@_silgen_name, guarded CFBoolean bridge, codesign exe-then-bundle + strict verify, distinct CFBundleVersion, NSHumanReadableCopyright, removed NSPrincipalClass). Old §9/§10 renumbered to §10/§11.
