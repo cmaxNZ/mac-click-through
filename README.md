@@ -14,6 +14,10 @@ When you click on an element inside a window that isn't frontmost, this app rais
 
 This project is a native Swift reimplementation, modeled on [dainank/apple-click-through](https://github.com/dainank/apple-click-through) (Lua/Hammerspoon) by Dainank — thank you for the original idea and for the detailed issue catalog. Our defensive defaults (fullscreen, dialog, menu, covered-window, and debounce skips) and seed exclusions are all derived from that project's documented bug reports (#1, #2, #3, #6, #8, #12, #13, #18, #22, #27).
 
+## AI-assisted development
+
+Built with an AI coding agent ([Cline](https://cline.bot)), working from human-set requirements: the agent drafted specs, code, and tests, while design decisions, scope, review, and sign-off were directed by the project owner. All changes are human-reviewed before merge.
+
 ## Repository policy
 
 - **No external pull requests.** This repository is maintained solely by its owner; contribution requests will not be accepted.
@@ -23,7 +27,7 @@ This project is a native Swift reimplementation, modeled on [dainank/apple-click
 ## Requirements
 
 - macOS (Apple Silicon or Intel)
-- Built from source on macOS via `Scripts/build_app.sh` (no CI; see `spec-code.md` §8)
+- Release builds via GitHub Actions (`.github/workflows/ci.yml`) or locally on macOS via `Scripts/build_app.sh`
 
 ## License
 
