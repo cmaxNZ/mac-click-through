@@ -91,12 +91,14 @@ public struct WindowResolver {
         var posValue: CFTypeRef?; var sizeValue: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &posValue) == .success,
               AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &sizeValue) == .success,
-              CFGetTypeID(posValue) == AXValueGetTypeID(),
-              CFGetTypeID(sizeValue) == AXValueGetTypeID()
+              let posValue, CFGetTypeID(posValue) == AXValueGetTypeID(),
+              let sizeValue, CFGetTypeID(sizeValue) == AXValueGetTypeID()
         else { return nil }
         var pos = CGPoint.zero; var size = CGSize.zero
-        AXValueGetValue((posValue as! AXValue), .cgPoint, &pos)
-        AXValueGetValue((sizeValue as! AXValue), .cgSize, &size)
+        // Type was verified by the CFGetTypeID guards above, so the force cast
+        // cannot trap; the Boolean result is checked regardless.
+        guard AXValueGetValue(posValue as! AXValue, .cgPoint, &pos),
+              AXValueGetValue(sizeValue as! AXValue, .cgSize, &size) else { return nil }
         return CGRect(origin: pos, size: size)
     }
 
@@ -133,6 +135,8 @@ public struct WindowResolver {
         guard AXUIElementCopyAttributeValue(axApp, "AXFullScreen" as CFString, &value) == .success else {
             return false
         }
+        // Guard the CF type before bridging — never force-cast CF values.
+        guard let value, CFGetTypeID(value) == CFBooleanGetTypeID() else { return false }
         if let boolValue = value as? Bool { return boolValue }
         return CFBooleanGetValue((value as! CFBoolean))
     }
