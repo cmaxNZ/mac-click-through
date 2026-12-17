@@ -6,15 +6,22 @@ import Foundation
 import CoreGraphics
 #endif
 
-/// Produced by EventTap on each observed `leftMouseDown`; O(1) copy.
+/// Mouse button observed on a tap event (PR-ALL-BUTTONS).
+public enum MouseButton: Equatable, Sendable {
+    case left, right, other
+}
+
+/// Produced by EventTap on each observed mouse-down; O(1) copy.
 public struct ClickObservation: Equatable, Sendable {
     /// Global screen coordinates (points, top-left origin as CG uses).
     public let location: CGPoint
     public let timestamp: Date
+    public let button: MouseButton
 
-    public init(location: CGPoint, timestamp: Date) {
+    public init(location: CGPoint, timestamp: Date, button: MouseButton = .left) {
         self.location = location
         self.timestamp = timestamp
+        self.button = button
     }
 }
 
@@ -86,7 +93,8 @@ public struct TargetFacts: Equatable, Sendable {
 public enum SkipReason: Equatable, Sendable {
     case disabled, fullscreen, debounce, cursor(CursorKind),
          excludedApp, dialog, menuElement, coveredByPopup,
-         specialWindowTitle(String), alreadyFocused, noTarget
+         specialWindowTitle(String), alreadyFocused, noTarget,
+         buttonNotCaptured(MouseButton)
 }
 
 public enum PolicyDecision: Equatable, Sendable {

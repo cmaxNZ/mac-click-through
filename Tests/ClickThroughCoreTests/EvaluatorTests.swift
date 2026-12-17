@@ -60,6 +60,53 @@ final class ClickEvaluatorOrderingTests: XCTestCase {
 
     func testAlreadyFocusedAfterCovered() {
         // target is frontmost AND covered by popup -> coveredByPopup wins (step 10 < 11).
+        var e = evaluator()
+        let facts = TargetFacts(targetWindow: win(id: 1), topWindowAtCursor: win(id: 2, layer: 101), frontmostWindowID: 1)
+        XCTAssertEqual(e.decide(obs, facts), .skip(.coveredByPopup))
+    }
+
+    /// PR-ALL-BUTTONS: button filter is step 2, before fullscreen (step 3).
+    func testButtonFilterBeatsFullscreen() {
+        var e = evaluator { $0.captureAllMouseButtons = false }
+        let rightClick = ClickObservation(location: obs.location, timestamp: obs.timestamp, button: .right)
+        let facts = TargetFacts(targetWindow: win(), frontmostIsFullscreen: true)
+        XCTAssertEqual(e.decide(rightClick, facts), .skip(.buttonNotCaptured(.right)))
+    }
+}
+
+// PR-ALL-BUTTONS: capture-all behavior.
+final class MouseButtonTests: XCTestCase {
+    private let t0 = Date(timeIntervalSince1970: 10_000)
+
+    private func win(id: UInt32 = 1, pid: Int32 = 2) -> WindowDescriptor {
+        WindowDescriptor(windowID: id, ownerPID: pid, layer: 0, alpha: 1.0,
+                         bounds: CGRect(x: 0, y: 0, width: 100, height: 100))
+    }
+
+    func testCaptureAllRaisesOnRightClick() {
+        var e = ClickEvaluator(config: PolicyConfig(excludedBundleIDs: []))
+        let rightClick = ClickObservation(location: CGPoint(x: 5, y: 5), timestamp: t0, button: .right)
+        let facts = TargetFacts(targetWindow: win(), frontmostWindowID: 99)
+        XCTAssertEqual(e.decide(rightClick, facts), .raiseWindow(pid: 2, windowID: 1))
+    }
+
+    func testCaptureOffSkipsRightAndOther() {
+        let facts = TargetFacts(targetWindow: win(), frontmostWindowID: 99)
+        for button in [MouseButton.right, .other] {
+            var e = ClickEvaluator(config: PolicyConfig(captureAllMouseButtons: false, excludedBundleIDs: []))
+            let obs = ClickObservation(location: CGPoint(x: 5, y: 5), timestamp: t0, button: button)
+            XCTAssertEqual(e.decide(obs, facts), .skip(.buttonNotCaptured(button)))
+        }
+    }
+
+    func testCaptureOffStillRaisesOnLeft() {
+        var e = ClickEvaluator(config: PolicyConfig(captureAllMouseButtons: false, excludedBundleIDs: []))
+        let obs = ClickObservation(location: CGPoint(x: 5, y: 5), timestamp: t0, button: .left)
+        let facts = TargetFacts(targetWindow: win(), frontmostWindowID: 99)
+        XCTAssertEqual(e.decide(obs, facts), .raiseWindow(pid: 2, windowID: 1))
+    }
+}
+
 // S7: upstream bug regression fixtures (spec §7.2).
 final class UpstreamRegressionTests: XCTestCase {
     private let obs = ClickObservation(location: CGPoint(x: 5, y: 5), timestamp: Date(timeIntervalSince1970: 10_000))
@@ -146,10 +193,5 @@ final class UpstreamRegressionTests: XCTestCase {
         let invisible = WindowDescriptor(windowID: 3, ownerPID: 2, layer: 101, alpha: 0.0, bounds: target.bounds)
         XCTAssertEqual(WindowLayerPolicy.isCovered(TargetFacts(targetWindow: target, topWindowAtCursor: invisible)), false)
         XCTAssertEqual(WindowLayerPolicy.isCovered(TargetFacts(targetWindow: target, topWindowAtCursor: target)), false)
-    }
-}
-        var e = evaluator()
-        let facts = TargetFacts(targetWindow: win(id: 1), topWindowAtCursor: win(id: 2, layer: 101), frontmostWindowID: 1)
-        XCTAssertEqual(e.decide(obs, facts), .skip(.coveredByPopup))
     }
 }

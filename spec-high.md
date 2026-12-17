@@ -54,6 +54,9 @@ Each click decision produces one log line (in-app ring and file log) containing:
 
 Rationale: diagnosing "why didn't my click raise window X?" must not require code reading or debugging — the log alone answers it. Referenced by spec-code.md §5 (implementation contract).
 
+### PR-ALL-BUTTONS — Capture every mouse button, toggleable
+The tap observes mouse-down events for **all mouse buttons** (left, right, other/auxiliary), not just left — user-directed correction of the initial left-only assumption. Toggleable in Settings (`captureAllMouseButtons`, default **on**): when off, non-left clicks are ignored by the policy chain (`.skip(.buttonNotCaptured)`); the tap itself always listens to all buttons so toggling never recreates the tap. Scroll wheels and drags remain untouched (backlog).
+
 ## 3. Core Workflows
 
 ### WF-FIRST-LAUNCH — First launch
@@ -82,14 +85,15 @@ Rationale: diagnosing "why didn't my click raise window X?" must not require cod
 
 - macOS only; target versions: current stable (macOS 14+) — upstream tested on 27/28 betas; we target what we can verify.
 - Requires user-granted Accessibility + Input Monitoring permissions (unavoidable on modern macOS for any click interception).
-- Left-click only (matches upstream scope). Right-click, scroll, drags untouched.
+- All mouse buttons captured (PR-ALL-BUTTONS, toggleable; left/right/other down events). Scroll and drags untouched.
 - Multi-monitor, multi-Space behavior must match upstream (raise works across Spaces as the OS allows).
 - No kernel extensions, no screen recording required.
 
 ## 5. Out of Scope / Backlog
 
 - [ ] Porting upstream's exact Lua module structure (irrelevant for Swift)
-- [ ] Right-click / scroll / drag interception
+- [x] ~~Right-click interception~~ — now in scope per PR-ALL-BUTTONS (user-directed, 2026-12-17)
+- [ ] Scroll / drag interception (buttons covered by PR-ALL-BUTTONS; wheel/drags still deferred)
 - [ ] Per-window (vs per-app) exclusion granularity
 - [ ] Auto-update mechanism
 - [ ] Code signing / notarization pipeline (build unsigned for personal use initially)
@@ -112,5 +116,6 @@ Rationale: diagnosing "why didn't my click raise window X?" must not require cod
 - [2026-12-17] User feedback: added PR-LOW-LATENCY performance requirement — listen-only tap + O(1) callback with background processing, to keep click latency negligible during games.
 - [2026-12-17] TCC discussion: full feature requires Input Monitoring + Accessibility (no public API bypass); TCC-free fallback added to backlog. User has admin rights on work Mac for granting. **High-level spec approved — proceeding to code-level spec.**
 - [2026-12-17] User-directed: decision-log content requirement added as standalone PR-LOG-DECISION-FORMAT (§2); WF-EXCEPTION-UI step 5 references it. Implemented in Engine (EngineController.describe).
+- [2026-12-17] User correction: left-click-only was an unjustified assumption. Added PR-ALL-BUTTONS (§2): capture all mouse buttons (left/right/other down), toggleable via `captureAllMouseButtons` (default on); §4 boundary and backlog updated (right-click promoted out of backlog; scroll/drags remain deferred).
 - [2026-12-17] Requirements renumbered to stable semantic IDs (PR-*, WF-*) per user request.
 - [2026-12-17] User feedback: Settings uses draft-then-commit (Save/Cancel) instead of live-save; WF-EXCEPTION-UI step 3 updated.

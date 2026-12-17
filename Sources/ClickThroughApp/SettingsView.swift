@@ -51,6 +51,7 @@ struct SettingsView: View {
     private var generalTab: some View {
         Form {
             Section("Behavior") {
+                Toggle("Capture all mouse buttons", isOn: $draft.captureAllMouseButtons)
                 Toggle("Skip fullscreen apps", isOn: $draft.skipFullscreen)
                 Toggle("Skip dialog windows", isOn: $draft.skipDialogs)
                 Toggle("Skip menu elements", isOn: $draft.skipMenus)

@@ -1,4 +1,4 @@
-// ClickEvaluator.swift — the 12-step policy chain (spec-code.md §3).
+// ClickEvaluator.swift — the 13-step policy chain (spec-code.md §3).
 // Pure function: no I/O, no Apple frameworks. First match wins.
 
 import Foundation
@@ -38,10 +38,16 @@ public struct ClickEvaluator {
         // 1. Master disable (W3).
         if !config.masterEnabled { return .skip(.disabled) }
 
-        // 2. Fullscreen frontmost app (upstream #18).
+        // 2. Button capture filter (PR-ALL-BUTTONS). Tap always listens to all
+        //    buttons; when the toggle is off only left clicks proceed.
+        if !config.captureAllMouseButtons && obs.button != .left {
+            return .skip(.buttonNotCaptured(obs.button))
+        }
+
+        // 3. Fullscreen frontmost app (upstream #18).
         if facts.frontmostIsFullscreen && config.skipFullscreen { return .skip(.fullscreen) }
 
-        // 3. Debounce rapid clicks (upstream #1).
+        // 4. Debounce rapid clicks (upstream #1).
         if config.debounceEnabled && !debouncer.accept(obs.timestamp, intervalMs: config.debounceIntervalMs) {
             return .skip(.debounce)
         }

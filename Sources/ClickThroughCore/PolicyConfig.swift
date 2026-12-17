@@ -7,6 +7,9 @@ public struct PolicyConfig: Codable, Equatable, Sendable {
     public var schemaVersion: Int = 1
 
     public var masterEnabled: Bool = true
+    /// Capture all mouse buttons (PR-ALL-BUTTONS, user-directed). Tap always
+    /// listens to every button; this toggle only filters in the policy chain.
+    public var captureAllMouseButtons: Bool = true
     /// P4 seed from upstream bug catalog (Steam, upstream issue #6).
     public var excludedBundleIDs: [String] = ["com.valvesoftware.steam"]
 
@@ -24,6 +27,7 @@ public struct PolicyConfig: Codable, Equatable, Sendable {
     public init(
         schemaVersion: Int = 1,
         masterEnabled: Bool = true,
+        captureAllMouseButtons: Bool = true,
         excludedBundleIDs: [String] = ["com.valvesoftware.steam"],
         skipFullscreen: Bool = true,
         skipDialogs: Bool = true,
@@ -37,6 +41,7 @@ public struct PolicyConfig: Codable, Equatable, Sendable {
     ) {
         self.schemaVersion = schemaVersion
         self.masterEnabled = masterEnabled
+        self.captureAllMouseButtons = captureAllMouseButtons
         self.excludedBundleIDs = excludedBundleIDs
         self.skipFullscreen = skipFullscreen
         self.skipDialogs = skipDialogs
@@ -50,7 +55,7 @@ public struct PolicyConfig: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, masterEnabled, excludedBundleIDs, skipFullscreen,
+        case schemaVersion, masterEnabled, captureAllMouseButtons, excludedBundleIDs, skipFullscreen,
              skipDialogs, skipMenus, skipCursors, skipSpecialTitles,
              debounceEnabled, debounceIntervalMs, loggingEnabled, launchAtLogin
     }
@@ -62,6 +67,7 @@ public struct PolicyConfig: Codable, Equatable, Sendable {
         let d = PolicyConfig()
         schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? d.schemaVersion
         masterEnabled = try c.decodeIfPresent(Bool.self, forKey: .masterEnabled) ?? d.masterEnabled
+        captureAllMouseButtons = try c.decodeIfPresent(Bool.self, forKey: .captureAllMouseButtons) ?? d.captureAllMouseButtons
         excludedBundleIDs = try c.decodeIfPresent([String].self, forKey: .excludedBundleIDs) ?? d.excludedBundleIDs
         skipFullscreen = try c.decodeIfPresent(Bool.self, forKey: .skipFullscreen) ?? d.skipFullscreen
         skipDialogs = try c.decodeIfPresent(Bool.self, forKey: .skipDialogs) ?? d.skipDialogs

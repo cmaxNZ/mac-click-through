@@ -41,9 +41,14 @@ Dependency rule: `Core` imports only Foundation. `Engine` imports Core + macOS f
 ## 2. Data Models (ClickThroughCore/Models.swift)
 
 ```swift
+enum MouseButton: Equatable {                 // PR-ALL-BUTTONS
+    case left, right, other(number: Int32)   // other = auxiliary buttons (middle, etc.)
+}
+
 struct ClickObservation: Equatable {          // Produced by EventTap, O(1) copy
     let location: CGPoint                      // Global screen coords
     let timestamp: Date
+    let button: MouseButton                    // Which button produced the down event
 }
 
 struct WindowDescriptor: Equatable {          // Snapshot from CGWindowListCopyWindowInfo
@@ -74,7 +79,8 @@ struct TargetFacts: Equatable {               // Resolved by Engine, consumed by
 enum SkipReason: Equatable {
     case disabled, fullscreen, debounce, cursor(CursorKind),
          excludedApp, dialog, menuElement, coveredByPopup,
-         specialWindowTitle(String), alreadyFocused, noTarget
+         specialWindowTitle(String), alreadyFocused, noTarget,
+         buttonNotCaptured(MouseButton)        // PR-ALL-BUTTONS toggle off
 }
 
 enum PolicyDecision: Equatable {
@@ -99,17 +105,18 @@ struct ClickEvaluator {
 
 Evaluation order (first match wins):
 1. `config.masterEnabled == false` → `.skip(.disabled)`
-2. `facts.frontmostIsFullscreen && config.skipFullscreen` → `.skip(.fullscreen)`
-3. `config.debounceEnabled && !debouncer.accept(obs.timestamp)` → `.skip(.debounce)` (interval default 50 ms)
-4. `config.skipCursors && CursorPolicy.shouldSkip(facts.cursorKind)` → `.skip(.cursor(...))`
-5. No target under cursor → `.skip(.noTarget)`
-6. `ExclusionList.contains(facts.targetOwnerBundleID)` → `.skip(.excludedApp)`
-7. `facts.axElementRole` in {AXMenu, AXMenuItem, AXMenuBar, AXMenuBarItem} && `config.skipMenus` → `.skip(.menuElement)`
-8. `facts.targetIsDialog && config.skipDialogs` → `.skip(.dialog)`
-9. `config.skipSpecialTitles && facts.targetWindowTitle` in default set {"Sharing Indicator"} → `.skip(.specialWindowTitle)`
-10. `WindowLayerPolicy.isCovered(facts)` → `.skip(.coveredByPopup)` — topmost eligible window at cursor (layer 0...101, excluding Dock layer 20, alpha > 0) differs from `targetWindow`
-11. `facts.targetWindow.windowID == facts.frontmostWindowID` → `.skip(.alreadyFocused)`
-12. Otherwise → `.raiseWindow(pid:ownerPID, windowID:windowID)`
+2. `!config.captureAllMouseButtons && obs.button != .left` → `.skip(.buttonNotCaptured(obs.button))` (PR-ALL-BUTTONS; tap always listens to all buttons, filter is here so toggling never recreates the tap)
+3. `facts.frontmostIsFullscreen && config.skipFullscreen` → `.skip(.fullscreen)`
+4. `config.debounceEnabled && !debouncer.accept(obs.timestamp)` → `.skip(.debounce)` (interval default 50 ms)
+5. `config.skipCursors && CursorPolicy.shouldSkip(facts.cursorKind)` → `.skip(.cursor(...))`
+6. No target under cursor → `.skip(.noTarget)`
+7. `ExclusionList.contains(facts.targetOwnerBundleID)` → `.skip(.excludedApp)`
+8. `facts.axElementRole` in {AXMenu, AXMenuItem, AXMenuBar, AXMenuBarItem} && `config.skipMenus` → `.skip(.menuElement)`
+9. `facts.targetIsDialog && config.skipDialogs` → `.skip(.dialog)`
+10. `config.skipSpecialTitles && facts.targetWindowTitle` in default set {"Sharing Indicator"} → `.skip(.specialWindowTitle)`
+11. `WindowLayerPolicy.isCovered(facts)` → `.skip(.coveredByPopup)` — topmost eligible window at cursor (layer 0...101, excluding Dock layer 20, alpha > 0) differs from `targetWindow`
+12. `facts.targetWindow.windowID == facts.frontmostWindowID` → `.skip(.alreadyFocused)`
+13. Otherwise → `.raiseWindow(pid:ownerPID, windowID:windowID)`
 
 `Debouncer` is injectable (time via parameter) so tests are deterministic.
 
@@ -118,6 +125,7 @@ Evaluation order (first match wins):
 ```swift
 struct PolicyConfig: Codable, Equatable {
     var masterEnabled: Bool = true
+    var captureAllMouseButtons: Bool = true    // PR-ALL-BUTTONS (user-directed)
     var excludedBundleIDs: [String] = ["com.valvesoftware.steam"]   // PR-SEED-EXCLUSIONS seed
     var skipFullscreen = true
     var skipDialogs = true
@@ -201,7 +209,8 @@ Headless XCTest suite — runs locally on Linux with the mise Swift toolchain (n
    - `test_fullscreen_skips` (#18)
    - `test_alreadyFocused_noop` (#13 Finder)
    - `test_specialWindowTitle_skips` (#2 Sharing Indicator)
-3. **Config round-trip:** `PolicyConfig` JSON encode/decode equality + seed defaults.
+   - `MouseButtonTests` (PR-ALL-BUTTONS): capture-all raises on right-click; toggle-off skips right/other but raises on left; `test_buttonFilter_beatsFullscreen` (ordering)
+3. **Config round-trip:** `PolicyConfig` JSON encode/decode equality + seed defaults (incl. `captureAllMouseButtons` tolerant decode).
 4. **Debouncer determinism:** injected timestamps, boundary at exactly 50 ms.
 5. **Layer policy:** Dock (20) ignored, popup (101) counted, alpha 0 ignored.
 

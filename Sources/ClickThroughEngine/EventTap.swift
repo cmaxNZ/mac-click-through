@@ -1,4 +1,6 @@
-// EventTap.swift — listen-only left-mouse-down tap (spec-code.md §5).
+// EventTap.swift — listen-only mouse-down tap (spec-code.md §5).
+// PR-ALL-BUTTONS: tap always listens to left/right/other mouse-down; button
+// filtering is a policy-chain concern (toggling the setting never recreates the tap).
 // P1+P5: never swallows events; callback body only buffers + dispatches (< 100 µs budget).
 // Watchdog: event-driven re-enable on .tapDisabledByTimeout/.tapDisabledByUserInput
 // (mirrors upstream's 5s watchdog, but reactive instead of polled).
@@ -28,7 +30,12 @@ public final class EventTap {
 
     public func start() throws {
         guard tap == nil else { return }
-        let mask = CGEventMask(1 << CGEventType.leftMouseDown.rawValue)
+        // PR-ALL-BUTTONS: listen to every mouse-down button, always.
+        let mask = CGEventMask(
+            (1 << CGEventType.leftMouseDown.rawValue) |
+            (1 << CGEventType.rightMouseDown.rawValue) |
+            (1 << CGEventType.otherMouseDown.rawValue)
+        )
         // Self is passed as refcon; the closure is stored on this instance.
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
@@ -72,7 +79,13 @@ public final class EventTap {
     private func handle(_ event: CGEvent) {
         let start = DispatchTime.now()
         let location = event.location
-        let obs = ClickObservation(location: location, timestamp: Date())
+        let button: MouseButton
+        switch event.type {
+        case .rightMouseDown: button = .right
+        case .otherMouseDown: button = .other
+        default: button = .left
+        }
+        let obs = ClickObservation(location: location, timestamp: Date(), button: button)
         queue.async { [handler] in handler(obs) }
         let elapsedUs = Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1000
         if elapsedUs > 100 { budgetLogger("callback took \(Int(elapsedUs)) µs (> 100 µs budget)") }

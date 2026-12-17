@@ -16,7 +16,20 @@ final class PolicyConfigTests: XCTestCase {
         XCTAssertEqual(c.debounceIntervalMs, 50)
         XCTAssertTrue(c.masterEnabled)
         XCTAssertFalse(c.launchAtLogin) // never presume
+        XCTAssertTrue(c.captureAllMouseButtons) // PR-ALL-BUTTONS default
         XCTAssertEqual(c.schemaVersion, 1)
+    }
+
+    func testCaptureAllMouseButtonsTolerantDecode() throws {
+        // Old config without the key must default to true.
+        let json = #"{"masterEnabled":false}"#.data(using: .utf8)!
+        let c = try JSONDecoder().decode(PolicyConfig.self, from: json)
+        XCTAssertTrue(c.captureAllMouseButtons)
+        // Explicit false survives round-trip.
+        var c2 = PolicyConfig()
+        c2.captureAllMouseButtons = false
+        let back = try JSONDecoder().decode(PolicyConfig.self, from: JSONEncoder().encode(c2))
+        XCTAssertFalse(back.captureAllMouseButtons)
     }
 
     func testTolerantDecodeMissingKeys() throws {
