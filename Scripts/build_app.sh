@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 APP_NAME="MacClickThrough"
-BUNDLE_ID="nz.cmax.mac-click-through"
+BUNDLE_ID="nz.cmax.click-through"
 VERSION="${VERSION:-0.1.0}"
 BUILD_DIR=".build/release"
 APP_DIR="dist/${APP_NAME}.app"
