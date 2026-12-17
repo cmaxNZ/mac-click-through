@@ -4,7 +4,7 @@ Session rules: spec-driven workflow per constitution. One atomic step at a time;
 
 ## Session governing rules
 - **Status:** WIP
-- **Requirements & Acceptance Criteria:** derived from approved `spec-high.md` (P1–P5) and `spec-code.md` (§1–§9).
+- **Requirements & Acceptance Criteria:** derived from approved `spec-high.md` (P1–P5) and `spec-code.md` (§1–§11).
 - **Implementation Steps:**
 
 ## Feature: ClickThroughCore (pure logic, headless-testable)
