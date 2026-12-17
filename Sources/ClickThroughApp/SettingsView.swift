@@ -30,6 +30,11 @@ struct SettingsView: View {
         .frame(width: 480, height: 460)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
+                if let savedMessage {
+                    Text(savedMessage)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 if isDirty {
                     Button("Revert") { draft = configStore.load(); savedMessage = nil }
                 }
@@ -136,6 +141,19 @@ struct SettingsView: View {
 
     private func reloadLog() {
         logEntries = logStore.entries()
+    }
+
+    /// Commits the draft: persists config (engine live-reloads via onChange)
+    /// and applies launch-at-login registration.
+    private func save() {
+        do {
+            try configStore.save(draft)
+            setLaunchAtLogin(draft.launchAtLogin)
+            savedMessage = "Saved"
+        } catch {
+            logStore.log(.error, "settings save failed: \(error)")
+            savedMessage = nil
+        }
     }
 
     /// Applies launch-at-login via SMAppService. System registration is
