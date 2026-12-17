@@ -41,13 +41,13 @@ public struct WindowResolver {
         return TargetFacts(
             targetWindow: targetWindow,
             topWindowAtCursor: topWindow,
-            targetOwnerBundleID: bundleID,
-            targetIsDialog: isDialog,
-            targetWindowTitle: title,
-            axElementRole: role,
-            frontmostIsFullscreen: frontmostIsFullscreen(),
             frontmostWindowID: frontmostWindowID(windows: windows),
-            cursorKind: currentCursorKind()
+            frontmostIsFullscreen: frontmostIsFullscreen(),
+            cursorKind: currentCursorKind(),
+            axElementRole: role,
+            targetIsDialog: isDialog,
+            targetOwnerBundleID: bundleID,
+            targetWindowTitle: title
         )
     }
 
@@ -56,11 +56,12 @@ public struct WindowResolver {
     private func onScreenWindows() -> [WindowDescriptor] {
         let infos = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[CFString: Any]] ?? []
         return infos.compactMap { info in
-            guard let number = info[kCGWindowNumber as String] as? Int,
-                  let pid = info[kCGWindowOwnerPID as String] as? Int32,
-                  let layer = info[kCGWindowLayer as String] as? Int,
-                  let alpha = info[kCGWindowAlpha as String] as? Double,
-                  let dict = info[kCGWindowBounds as String] as? [String: Any],
+            // Keys are CFString constants — subscript directly, no `as String`.
+            guard let number = info[kCGWindowNumber] as? Int,
+                  let pid = info[kCGWindowOwnerPID] as? Int32,
+                  let layer = info[kCGWindowLayer] as? Int,
+                  let alpha = info[kCGWindowAlpha] as? Double,
+                  let dict = info[kCGWindowBounds] as? [String: Any],
                   let x = dict["X"] as? Double, let y = dict["Y"] as? Double,
                   let w = dict["Width"] as? Double, let h = dict["Height"] as? Double
             else { return nil }
@@ -90,8 +91,8 @@ public struct WindowResolver {
         var posValue: CFTypeRef?; var sizeValue: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &posValue) == .success,
               AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &sizeValue) == .success,
-              CFGetTypeID(posValue as CFType) == AXValueGetTypeID(),
-              CFGetTypeID(sizeValue as CFType) == AXValueGetTypeID()
+              CFGetTypeID(posValue) == AXValueGetTypeID(),
+              CFGetTypeID(sizeValue) == AXValueGetTypeID()
         else { return nil }
         var pos = CGPoint.zero; var size = CGSize.zero
         AXValueGetValue((posValue as! AXValue), .cgPoint, &pos)

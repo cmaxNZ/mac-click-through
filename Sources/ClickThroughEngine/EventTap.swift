@@ -13,7 +13,15 @@ import ClickThroughCore
 public final class EventTap {
     public enum TapError: Error { case permissionMissing, creationFailed }
 
-    private let handler: (ClickObservation) -> Void
+    /// Sound @unchecked Sendable: `fn` is set once at init and only ever invoked
+    /// from the serial queue. Boxes the handler so queue.async's @Sendable
+    /// capture check passes without making the caller's closure @Sendable.
+    private final class HandlerBox: @unchecked Sendable {
+        let fn: (ClickObservation) -> Void
+        init(_ fn: @escaping (ClickObservation) -> Void) { self.fn = fn }
+    }
+
+    private let handlerBox: HandlerBox
     private let queue = DispatchQueue(label: "clickthrough.tap", qos: .userInitiated)
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
@@ -22,7 +30,7 @@ public final class EventTap {
     /// `budgetLogger` receives WARN lines when the callback exceeds 100 µs.
     public init(handler: @escaping (ClickObservation) -> Void,
                 budgetLogger: @escaping (String) -> Void = { _ in }) {
-        self.handler = handler
+        handlerBox = HandlerBox(handler)
         self.budgetLogger = budgetLogger
     }
 
@@ -86,7 +94,7 @@ public final class EventTap {
         default: button = .left
         }
         let obs = ClickObservation(location: location, timestamp: Date(), button: button)
-        queue.async { [handler] in handler(obs) }
+        queue.async { handlerBox.fn(obs) }
         let elapsedUs = Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1000
         if elapsedUs > 100 { budgetLogger("callback took \(Int(elapsedUs)) µs (> 100 µs budget)") }
     }

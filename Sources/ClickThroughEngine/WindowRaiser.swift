@@ -8,6 +8,12 @@ import AppKit
 import Foundation
 import ClickThroughCore
 
+/// CG window number via _AXUIElementGetWindow (private-ish symbol, public in
+/// HIServices). The SDK header does not expose it to Swift, so bind it directly
+/// with @_silgen_name at link time.
+@_silgen_name("_AXUIElementGetWindow")
+private func axWindowNumber(_ element: AXUIElement, _ windowID: UnsafeMutablePointer<UInt32>) -> AXError
+
 public struct WindowRaiser {
     public init() {}
 
@@ -15,7 +21,7 @@ public struct WindowRaiser {
         let axApp = AXUIElementCreateApplication(pid)
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &value) == .success,
-              CFGetTypeID(value as CFType) == CFArrayGetTypeID()
+              CFGetTypeID(value) == CFArrayGetTypeID()
         else { return }
         let axWindows = value as! CFArray
         for i in 0..<CFArrayGetCount(axWindows) {
@@ -27,10 +33,11 @@ public struct WindowRaiser {
         }
     }
 
-    /// CG window number via the private-ish _AXUIElementGetWindow (public in HIServices).
+    /// CG window number via _AXUIElementGetWindow (private-ish, public in HIServices).
+    /// Declared explicitly because the SDK header does not expose it to Swift.
     private func matchesWindowID(_ axWindow: AXUIElement, windowID: UInt32) -> Bool {
         var cgID: UInt32 = 0
-        let result = _AXUIElementGetWindow(axWindow, &cgID)
+        let result = axWindowNumber(axWindow, &cgID)
         return result == .success && cgID == windowID
     }
 }
