@@ -27,22 +27,17 @@ jobs:
       - name: Core tests (headless)
         run: swift test
 
-  # Fast compile-error gate for the macOS-only code (AX/AppKit/SwiftUI are
-  # excluded from the Linux build, so Linux CI never typechecks them). Debug
-  # build is faster than release and fails on the same source errors; runs
-  # parallel to core-tests so a bad cast surfaces in ~1-2 min, before the
-  # release build + packaging in macos-app.
-  macos-typecheck:
+  # Single macOS job, sequential steps: the debug typecheck is a fast-fail gate
+  # (AX/AppKit/SwiftUI are excluded from the Linux build, so Linux CI never
+  # typechecks them; debug fails on the same source errors ~1-2 min earlier than
+  # release). One runner instead of two parallel macos-latest jobs, and a failed
+  # gate skips build + packaging entirely.
+  macos-build:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Typecheck all targets (debug)
+      - name: Typecheck all targets (debug, fast-fail gate)
         run: swift build -c debug
-
-  macos-app:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v5
       - name: Build + assemble .app (version from tag)
         env:
           VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '0.1.0' }}
