@@ -6,9 +6,11 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .library(name: "ClickThroughCore", targets: ["ClickThroughCore"]),
+        .library(name: "ClickThroughEngine", targets: ["ClickThroughEngine"]),
     ],
     targets: [
         .target(name: "ClickThroughCore"),
+        .target(name: "ClickThroughEngine", dependencies: ["ClickThroughCore"]),
         .testTarget(name: "ClickThroughCoreTests", dependencies: ["ClickThroughCore"]),
     ]
 )

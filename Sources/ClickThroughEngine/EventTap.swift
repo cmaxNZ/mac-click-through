@@ -1,0 +1,90 @@
+// EventTap.swift — listen-only left-mouse-down tap (spec-code.md §5).
+// P1+P5: never swallows events; callback body only buffers + dispatches (< 100 µs budget).
+// Watchdog: event-driven re-enable on .tapDisabledByTimeout/.tapDisabledByUserInput
+// (mirrors upstream's 5s watchdog, but reactive instead of polled).
+
+#if os(macOS)
+import CoreGraphics
+import Foundation
+import ClickThroughCore
+
+public final class EventTap {
+    public enum TapError: Error { case permissionMissing, creationFailed }
+
+    private let handler: (ClickObservation) -> Void
+    private let queue = DispatchQueue(label: "clickthrough.tap", qos: .userInitiated)
+    private var tap: CFMachPort?
+    private var runLoopSource: CFRunLoopSource?
+    private let budgetLogger: (String) -> Void
+
+    /// `budgetLogger` receives WARN lines when the callback exceeds 100 µs.
+    public init(handler: @escaping (ClickObservation) -> Void,
+                budgetLogger: @escaping (String) -> Void = { _ in }) {
+        self.handler = handler
+        self.budgetLogger = budgetLogger
+    }
+
+    deinit { stop() }
+
+    public func start() throws {
+        guard tap == nil else { return }
+        let mask = CGEventMask(1 << CGEventType.leftMouseDown.rawValue)
+        // Self is passed as refcon; the closure is stored on this instance.
+        guard let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap,
+            place: .headInsertEventTap,
+            options: .listenOnly, // P1: never modify or swallow
+            eventsOfInterest: mask,
+            callback: { _, type, event, refcon -> Unmanaged<CGEvent>? in
+                guard let refcon else { return Unmanaged.passUnretained(event) }
+                let tap = Unmanaged<EventTap>.fromOpaque(refcon).takeUnretainedValue()
+                // Watchdog: system disabled the tap (timeout/user input) — re-enable.
+                if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                    tap.reenableIfDisabled()
+                    return Unmanaged.passUnretained(event)
+                }
+                tap.handle(event)
+                return Unmanaged.passUnretained(event)
+            },
+            userInfo: Unmanaged.passUnretained(self).toOpaque()
+        ) else {
+            throw TapError.creationFailed // TCC not granted, or tap unavailable
+        }
+        self.tap = tap
+        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        self.runLoopSource = source
+        CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+    }
+
+    public func stop() {
+        queue.sync {
+            if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
+            if let source = runLoopSource {
+                CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, .commonModes)
+            }
+            tap = nil
+            runLoopSource = nil
+        }
+    }
+
+    // Called on the tap's run-loop thread. Keep O(1): no AX, no CGWindowList.
+    private func handle(_ event: CGEvent) {
+        let start = DispatchTime.now()
+        let location = event.location
+        let obs = ClickObservation(location: location, timestamp: Date())
+        queue.async { [handler] in handler(obs) }
+        let elapsedUs = Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1000
+        if elapsedUs > 100 { budgetLogger("callback took \(Int(elapsedUs)) µs (> 100 µs budget)") }
+    }
+
+    /// Watchdog entry point: called by the app when the system disables the tap.
+    /// In this design the tap callback also receives disable events via the same
+    /// run-loop source; re-enabling is idempotent.
+    public func reenableIfDisabled() {
+        guard let tap else { return }
+        CGEvent.tapEnable(tap: tap, enable: true)
+        budgetLogger("tap re-enabled (watchdog)")
+    }
+}
+#endif

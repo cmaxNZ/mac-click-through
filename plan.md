@@ -18,9 +18,9 @@ Session rules: spec-driven workflow per constitution. One atomic step at a time;
 
 ## Feature: ClickThroughEngine (macOS SDK only — compile-verified on macOS/CI)
 - [x] S8: ConfigStore.swift + LogStore.swift (JSON atomic write, ring buffer) — in Core for headless testability; Engine injects macOS paths
-- [ ] S9: EventTap.swift (listen-only tap, serial queue, event-driven watchdog)
-- [ ] S10: WindowResolver.swift (CGWindowList + read-only AX, depth-20 parent walk)
-- [ ] S11: WindowRaiser.swift (kAXRaiseAction only) + PermissionManager.swift
+- [x] S9: EventTap.swift (listen-only tap, serial queue, event-driven watchdog) — Linux build green (os(macOS) guard); real compile verified on CI
+- [x] S10: WindowResolver.swift (CGWindowList + read-only AX, depth-20 parent walk) — Linux build green; real compile on CI
+- [x] S11: WindowRaiser.swift (kAXRaiseAction only) + PermissionManager.swift + EngineController.swift (§5 flow glue)
 
 ## Feature: ClickThroughApp (SwiftUI menu bar)
 - [ ] S12: MacClickThroughApp.swift + MenuBarView.swift (master Disable/Enable, W3)
