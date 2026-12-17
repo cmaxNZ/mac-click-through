@@ -3,6 +3,7 @@
 
 #if os(macOS)
 import Foundation
+import AppKit
 import ClickThroughCore
 
 public final class EngineController {
@@ -59,13 +60,40 @@ public final class EngineController {
         guard evaluator.config.masterEnabled else { return }
         let facts = resolver.resolve(obs)
         let decision = evaluator.decide(obs, facts)
+        let detail = describe(facts)
         switch decision {
         case .raiseWindow(let pid, let windowID):
             raiser.raise(pid: pid, windowID: windowID)
-            logStore.log(.info, "raised window \(windowID) (pid \(pid))")
+            logStore.log(.info, "RAISE \(detail)")
         case .skip(let reason):
-            logStore.log(.debug, "skip \(reason)")
+            logStore.log(.debug, "SKIP \(reason) — \(detail)")
         }
+    }
+
+    /// One-line target description for logs: app name + bundle ID, window ID,
+    /// and state flags. App name is resolved best-effort (nil without NSWorkspace access).
+    private func describe(_ facts: TargetFacts) -> String {
+        var parts: [String] = []
+        let name = facts.targetOwnerBundleID.flatMap { bundleID in
+            NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == bundleID }?.localizedName
+        }
+        if let name {
+            parts.append("\"\(name)\" (\(facts.targetOwnerBundleID ?? "?"))")
+        } else if let bid = facts.targetOwnerBundleID {
+            parts.append(bid)
+        }
+        if let w = facts.targetWindow {
+            parts.append("window \(w.windowID) (pid \(w.ownerPID))")
+        }
+        var flags: [String] = []
+        if facts.frontmostIsFullscreen { flags.append("fullscreen") }
+        if facts.targetIsDialog { flags.append("dialog") }
+        if let front = facts.frontmostWindowID, facts.targetWindow?.windowID == front {
+            flags.append("frontmost")
+        }
+        if WindowLayerPolicy.isCovered(facts) { flags.append("covered") }
+        if !flags.isEmpty { parts.append("[\(flags.joined(separator: ","))]") }
+        return parts.isEmpty ? "no-target" : parts.joined(separator: " ")
     }
 }
 #endif
