@@ -111,5 +111,6 @@ Rationale: diagnosing "why didn't my click raise window X?" must not require cod
 - [2026-12-17] User feedback: added explicit master Disable/Enable toggle in menu-bar dropdown (WF-EXCEPTION-UI) for quick pausing during games; state persists across relaunches.
 - [2026-12-17] User feedback: added PR-LOW-LATENCY performance requirement — listen-only tap + O(1) callback with background processing, to keep click latency negligible during games.
 - [2026-12-17] TCC discussion: full feature requires Input Monitoring + Accessibility (no public API bypass); TCC-free fallback added to backlog. User has admin rights on work Mac for granting. **High-level spec approved — proceeding to code-level spec.**
+- [2026-12-17] User-directed: decision-log content requirement added as standalone PR-LOG-DECISION-FORMAT (§2); WF-EXCEPTION-UI step 5 references it. Implemented in Engine (EngineController.describe).
 - [2026-12-17] Requirements renumbered to stable semantic IDs (PR-*, WF-*) per user request.
 - [2026-12-17] User feedback: Settings uses draft-then-commit (Save/Cancel) instead of live-save; WF-EXCEPTION-UI step 3 updated.
