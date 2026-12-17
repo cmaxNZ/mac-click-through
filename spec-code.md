@@ -2,7 +2,7 @@
 
 [STATUS: CODE-LEVEL SPEC - APPROVED 2026-12-17]
 
-Derived from `spec-high.md` (APPROVED 2026-12-17). Principles P1–P5 govern all contracts below.
+Derived from `spec-high.md` (APPROVED 2026-12-17). Principles PR-PASS-THROUGH, PR-READ-ONLY-AX, PR-DEFENSIVE-DEFAULTS, PR-SEED-EXCLUSIONS, PR-LOW-LATENCY govern all contracts below. Requirements use stable semantic IDs (never renumbered); new ones are appended.
 
 ## 1. Repository & Build Layout
 
@@ -13,22 +13,22 @@ mac-click-through/
 │   ├── ClickThroughCore/             # Pure logic — NO Apple-UI/tap imports; headless-testable
 │   │   ├── Models.swift              # ClickObservation, WindowDescriptor, PolicyDecision, ...
 │   │   ├── PolicyConfig.swift        # Persisted user settings model + JSON codec
-│   │   ├── ClickEvaluator.swift      # The policy chain (pure function, P3)
+│   │   ├── ClickEvaluator.swift      # The policy chain (pure function, PR-DEFENSIVE-DEFAULTS)
 │   │   ├── Debouncer.swift           # Rapid-click debounce (pure)
 │   │   ├── CursorPolicy.swift        # Cursor-type skip list (pure)
 │   │   └── ExclusionList.swift       # Excluded-app matching (pure)
 │   ├── ClickThroughEngine/           # Platform glue (macOS SDK only)
-│   │   ├── EventTap.swift            # Listen-only CGEventTap (P1, P5)
+│   │   ├── EventTap.swift            # Listen-only CGEventTap (PR-PASS-THROUGH, PR-LOW-LATENCY)
 │   │   ├── WindowResolver.swift      # CGWindowList + AX queries (read-only)
-│   │   ├── WindowRaiser.swift        # AXUIElementPerformAction(kAXRaiseAction) (P2)
+│   │   ├── WindowRaiser.swift        # AXUIElementPerformAction(kAXRaiseAction) (PR-READ-ONLY-AX)
 │   │   ├── PermissionManager.swift   # AXIsProcessTrusted / IOHIDCheckAccess
 │   │   ├── ConfigStore.swift         # JSON load/save
 │   │   └── LogStore.swift            # Ring buffer (UI) + file log
 │   └── ClickThroughApp/              # SwiftUI menu-bar app
 │       ├── MacClickThroughApp.swift  # @main, LSUIElement (no Dock icon)
-│       ├── MenuBarView.swift         # Status + master Disable/Enable (W3)
+│       ├── MenuBarView.swift         # Status + master Disable/Enable (WF-EXCEPTION-UI)
 │       ├── SettingsView.swift        # Exclusions, toggles, log view
-│       └── OnboardingView.swift      # Permission prompts (W1)
+│       └── OnboardingView.swift      # Permission prompts (WF-FIRST-LAUNCH)
 ├── Tests/
 │   └── ClickThroughCoreTests/        # Persistent test suite (headless)
 ├── Scripts/
@@ -61,7 +61,7 @@ enum CursorKind: Equatable {                  // Mapped from NSCursor/system cur
 
 struct TargetFacts: Equatable {               // Resolved by Engine, consumed by evaluator
     let targetWindow: WindowDescriptor?       // Window under cursor (topmost eligible)
-    let topWindowAtCursor: WindowDescriptor?  // For covered-check (P3 layer rules)
+    let topWindowAtCursor: WindowDescriptor?  // For covered-check (PR-DEFENSIVE-DEFAULTS layer rules)
     let frontmostWindowID: UInt32?
     let frontmostIsFullscreen: Bool
     let cursorKind: CursorKind
@@ -85,7 +85,7 @@ enum PolicyDecision: Equatable {
 
 ## 3. Policy Chain (ClickThroughCore/ClickEvaluator.swift)
 
-Single pure entry point; ordering encodes P3 and mirrors upstream `onClick`:
+Single pure entry point; ordering encodes PR-DEFENSIVE-DEFAULTS and mirrors upstream `onClick`:
 
 ```swift
 struct ClickEvaluator {
@@ -118,7 +118,7 @@ Evaluation order (first match wins):
 ```swift
 struct PolicyConfig: Codable, Equatable {
     var masterEnabled: Bool = true
-    var excludedBundleIDs: [String] = ["com.valvesoftware.steam"]   // P4 seed
+    var excludedBundleIDs: [String] = ["com.valvesoftware.steam"]   // PR-SEED-EXCLUSIONS seed
     var skipFullscreen = true
     var skipDialogs = true
     var skipMenus = true
@@ -136,7 +136,7 @@ struct PolicyConfig: Codable, Equatable {
 
 ```swift
 final class EventTap {
-    // P1+P5: .listenOnly tap on kCGEventLeftMouseDown only.
+    // PR-PASS-THROUGH + PR-LOW-LATENCY: .listenOnly tap on kCGEventLeftMouseDown only.
     // Callback body: build ClickObservation, append to lock-protected
     // buffer, dispatch one work item to a serial background queue, return.
     // Budget: < 100 µs (logged at DEBUG when exceeded).
@@ -149,7 +149,7 @@ final class EventTap {
 }
 
 struct WindowResolver {
-    // All read-only. Never writes AX attributes (P2).
+    // All read-only. Never writes AX attributes (PR-READ-ONLY-AX).
     func resolve(_ obs: ClickObservation) -> TargetFacts
     // - CGWindowListCopyWindowInfo(.optionOnScreenOnly) for WindowDescriptors
     //   (window titles require Screen Recording TCC; title lookup is
@@ -159,7 +159,7 @@ struct WindowResolver {
 }
 
 struct WindowRaiser {
-    // P2: AXUIElementCreateApplication(pid) → window match → kAXRaiseAction.
+    // PR-READ-ONLY-AX: AXUIElementCreateApplication(pid) → window match → kAXRaiseAction.
     // Never sets AXFocused or any attribute.
     func raise(pid: Int32, windowID: UInt32)
 }
@@ -172,7 +172,7 @@ enum PermissionManager {
 }
 ```
 
-Flow: `EventTap` → serial queue → `WindowResolver.resolve` → `ClickEvaluator.decide` → `WindowRaiser.raise` / `LogStore.log`. Engine owns the `ClickEvaluator` instance and reloads `PolicyConfig` on every change notification from `ConfigStore` (live updates, W3).
+Flow: `EventTap` → serial queue → `WindowResolver.resolve` → `ClickEvaluator.decide` → `WindowRaiser.raise` / `LogStore.log`. Engine owns the `ClickEvaluator` instance and reloads `PolicyConfig` on every change notification from `ConfigStore` (live updates, WF-EXCEPTION-UI).
 
 ## 6. App Contracts (ClickThroughApp)
 
@@ -214,7 +214,7 @@ Manual companion: `Scripts/MANUAL_TEST_CHECKLIST.md` — short scripted session 
 ## 9. Assumptions & Limitations
 
 - Assumptions: menu-bar-only app; SwiftUI; in-app + file log; unsigned/ad-hoc build (recommended defaults, unchallenged at sign-off).
-- `CGEventSourceButtonState`/cursor-type fidelity on all macOS versions: validate on device (P5 checklist).
+- `CGEventSourceButtonState`/cursor-type fidelity on all macOS versions: validate on device (WF-RESILIENCE checklist).
 - Window titles may be unavailable without Screen Recording TCC; special-title skip degrades to no-op in that case.
 - We do not replicate upstream's `hs.window.list()` ordering semantics exactly; CGWindowList back-to-front order is used directly.
 
@@ -223,3 +223,4 @@ Manual companion: `Scripts/MANUAL_TEST_CHECKLIST.md` — short scripted session 
 - [2026-12-17] User constraint: no GitHub Actions (cost concern). §8 rewritten: Linux-local dev + tests, macOS host (work Mac compile-only or local VM) for .app assembly. Linux Swift 6.4.3 toolchain installed via mise and verified (Foundation/CGPoint/CGRect OK).
 - [2026-12-17] Repo made public (github.com/cmaxNZ/mac-click-through) with MIT license, sole-owner policy (no external PRs), Issues disabled until release. CI decision reversed: public repo → Actions free; §8 updated to push-to-main-only CI (Core tests on Linux runner + macOS .app build, concurrency-canceled). User confirmed trigger scope: main only, no per-branch pushes.
 - [2026-12-17] Code-level spec APPROVED by user. Status flag updated; plan.md created; execution begins.
+- [2026-12-17] Requirements re-IDed per user preference: stable semantic IDs replace renumberable numbers (P1–P5 → PR-PASS-THROUGH/PR-READ-ONLY-AX/PR-DEFENSIVE-DEFAULTS/PR-SEED-EXCLUSIONS/PR-LOW-LATENCY; W1–W4 → WF-FIRST-LAUNCH/WF-NORMAL-CLICK/WF-EXCEPTION-UI/WF-RESILIENCE). Applied to both spec files; new requirement IDs are appended, never recycled.
