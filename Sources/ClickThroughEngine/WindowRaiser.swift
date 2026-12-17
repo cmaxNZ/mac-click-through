@@ -43,15 +43,16 @@ public struct WindowRaiser {
         var result: [AXUIElement] = []
         result.reserveCapacity(array.count)
         for element in array {
-            // CFGetTypeID is class-constrained on Darwin, so it cannot take the
-            // raw Any element. Bridge via a conditional cast to the concrete
-            // class first (a genuine check — Any may hold non-AX values), then
-            // apply the CFGetTypeID guard per AC-CF-TYPE-GUARD. The cast also
-            // removes the need for a force cast when appending.
-            guard let axElement = element as? AXUIElement,
-                  CFGetTypeID(axElement) == AXUIElementGetTypeID()
+            // Swift now rejects `as?` to a concrete CF class ("conditional
+            // downcast will always succeed") and warns on `as? CFTypeRef`,
+            // while CFGetTypeID is class-constrained and cannot take a raw
+            // Any. The unconditional `as CFTypeRef` bridge is the only
+            // diagnostic-silent conversion; the CFGetTypeID guard per
+            // AC-CF-TYPE-GUARD then proves the element is an AXUIElement,
+            // which makes the final force cast safe.
+            guard CFGetTypeID(element as CFTypeRef) == AXUIElementGetTypeID()
             else { continue }
-            result.append(axElement)
+            result.append(element as! AXUIElement)
         }
         return result
     }
