@@ -14,18 +14,18 @@ public enum PermissionManager {
 
     /// Input Monitoring (mouse) — required for CGEvent taps on modern macOS.
     /// The SDK enum member is `kIOHIDAccessTypeGranted` (Granted/Denied/Unknown);
-    /// there is no `...Allowed` member. `nonisolated(unsafe)` silences the
-    /// Swift 6 concurrency check on the import (the constant is read-only).
+    /// there is no `...Allowed` member.
     public static var isInputMonitoringGranted: Bool {
-        nonisolated(unsafe) let granted = kIOHIDAccessTypeGranted
+        let granted = kIOHIDAccessTypeGranted
         return IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == granted
     }
 
     /// One-time system prompt for Accessibility.
     public static func prompt() {
-        // SDK declares this as a global `var`; Swift 6 strict concurrency flags
-        // the read, so bind it once via nonisolated(unsafe) to a String constant.
-        nonisolated(unsafe) let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        // The SDK declares kAXTrustedCheckOptionPrompt as a global `var`, which
+        // Swift 6 strict concurrency refuses to let us reference from anywhere.
+        // Use its documented string value instead (identical key, no concurrency issue).
+        let promptKey = "AXTrustedCheckOptionPrompt"
         let options = [promptKey: true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
     }
