@@ -13,9 +13,13 @@ struct SettingsView: View {
     let configStore: ConfigStore
     let logStore: LogStore
 
-    @State private var config = PolicyConfig()
+    @State private var draft = PolicyConfig()
     @State private var newBundleID = ""
     @State private var logEntries: [LogEntry] = []
+    @State private var savedMessage: String?
+
+    /// Draft diverges from persisted config → Save enabled, Revert shown.
+    private var isDirty: Bool { draft != configStore.load() }
 
     var body: some View {
         TabView {
@@ -23,7 +27,17 @@ struct SettingsView: View {
             exclusionsTab.tabItem { Label("Excluded Apps", systemImage: "nosign") }
             logTab.tabItem { Label("Log", systemImage: "text.alignleft") }
         }
-        .frame(width: 480, height: 420)
+        .frame(width: 480, height: 460)
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                if isDirty {
+                    Button("Revert") { draft = configStore.load(); savedMessage = nil }
+                }
+                Button("Save") { save() }
+                    .keyboardShortcut("s", modifiers: [.command])
+                    .disabled(!isDirty)
+            }
+        }
         .onAppear(perform: reload)
     }
 
@@ -32,38 +46,34 @@ struct SettingsView: View {
     private var generalTab: some View {
         Form {
             Section("Behavior") {
-                Toggle("Skip fullscreen apps", isOn: $config.skipFullscreen)
-                Toggle("Skip dialog windows", isOn: $config.skipDialogs)
-                Toggle("Skip menu elements", isOn: $config.skipMenus)
-                Toggle("Skip cursor types", isOn: $config.skipCursors)
-                Toggle("Skip special window titles", isOn: $config.skipSpecialTitles)
+                Toggle("Skip fullscreen apps", isOn: $draft.skipFullscreen)
+                Toggle("Skip dialog windows", isOn: $draft.skipDialogs)
+                Toggle("Skip menu elements", isOn: $draft.skipMenus)
+                Toggle("Skip cursor types", isOn: $draft.skipCursors)
+                Toggle("Skip special window titles", isOn: $draft.skipSpecialTitles)
             }
             Section("Debounce") {
-                Toggle("Debounce rapid clicks", isOn: $config.debounceEnabled)
+                Toggle("Debounce rapid clicks", isOn: $draft.debounceEnabled)
                 HStack {
                     Text("Interval")
                     Slider(
                         value: Binding(
-                            get: { Double(config.debounceIntervalMs) },
-                            set: { config.debounceIntervalMs = Int($0) }
+                            get: { Double(draft.debounceIntervalMs) },
+                            set: { draft.debounceIntervalMs = Int($0) }
                         ),
                         in: 10...500,
                         step: 5
                     )
-                    Text("\(config.debounceIntervalMs) ms").monospacedDigit()
+                    Text("\(draft.debounceIntervalMs) ms").monospacedDigit()
                 }
-                .disabled(!config.debounceEnabled)
+                .disabled(!draft.debounceEnabled)
             }
             Section("Misc") {
-                Toggle("File logging", isOn: $config.loggingEnabled)
-                Toggle("Launch at login", isOn: Binding(
-                    get: { config.launchAtLogin },
-                    set: { setLaunchAtLogin($0) }
-                ))
+                Toggle("File logging", isOn: $draft.loggingEnabled)
+                Toggle("Launch at login", isOn: $draft.launchAtLogin)
             }
         }
         .formStyle(.grouped)
-        .onChange(of: config) { _, new in try? configStore.save(new) }
     }
 
     // MARK: Excluded apps
@@ -71,7 +81,7 @@ struct SettingsView: View {
     private var exclusionsTab: some View {
         VStack(spacing: 0) {
             List {
-                ForEach(config.excludedBundleIDs, id: \.self) { id in
+                ForEach(draft.excludedBundleIDs, id: \.self) { id in
                     HStack {
                         Text(id).font(.body.monospaced())
                         Spacer()
@@ -91,19 +101,19 @@ struct SettingsView: View {
 
     private func add() {
         let id = newBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !id.isEmpty, !config.excludedBundleIDs.contains(id) else { return }
-        config.excludedBundleIDs.append(id)
+        guard !id.isEmpty, !draft.excludedBundleIDs.contains(id) else { return }
+        draft.excludedBundleIDs.append(id)
         newBundleID = ""
     }
 
     private func addFrontmost() {
         guard let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
-              !config.excludedBundleIDs.contains(id) else { return }
-        config.excludedBundleIDs.append(id)
+              !draft.excludedBundleIDs.contains(id) else { return }
+        draft.excludedBundleIDs.append(id)
     }
 
     private func remove(_ id: String) {
-        config.excludedBundleIDs.removeAll { $0 == id }
+        draft.excludedBundleIDs.removeAll { $0 == id }
     }
 
     // MARK: Log
@@ -120,7 +130,7 @@ struct SettingsView: View {
     // MARK: Actions
 
     private func reload() {
-        config = configStore.load()
+        draft = configStore.load()
         reloadLog()
     }
 
@@ -128,8 +138,9 @@ struct SettingsView: View {
         logEntries = logStore.entries()
     }
 
+    /// Applies launch-at-login via SMAppService. System registration is
+    /// immediate (cannot be deferred to Save); config persistence is draft-only.
     private func setLaunchAtLogin(_ enabled: Bool) {
-        config.launchAtLogin = enabled
         if #available(macOS 13.0, *) {
             do {
                 if enabled {
@@ -141,7 +152,6 @@ struct SettingsView: View {
                 logStore.log(.error, "launch-at-login failed: \(error)")
             }
         }
-        try? configStore.save(config)
     }
 }
 #endif
