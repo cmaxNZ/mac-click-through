@@ -63,7 +63,7 @@ Default excluded apps seeded from the upstream bug catalog: **Steam** (`com.valv
 2. User opens Settings from the menu-bar item.
 3. **Excluded apps list:** add by pasting a bundle ID, or "add frontmost app" capture; remove/toggle entries. Edits are made on a draft; **Save** commits them (applied immediately to the running engine, no reload), **Cancel** discards.
 4. **Policy toggles:** fullscreen skip, dialog skip, cursor-type skip, debounce on/off, logging on/off.
-5. **Log view:** in-app scrolling log (replaces `tail -f ~/Library/Logs/...`).
+5. **Log view:** in-app scrolling log (replaces `tail -f ~/Library/Logs/...`). Each click decision is logged as one line: target app name + bundle ID, window ID/pid, state flags (fullscreen/dialog/frontmost/covered), and the decision (RAISE/SKIP + reason) — requirement LOG-DECISION-FORMAT.
 
 ### WF-RESILIENCE — Resilience
 - Tap watchdog: if macOS disables the tap (`CGEventTapDisabledByTimeout` / user-input timeout), re-enable automatically (upstream's 5s watchdog).
