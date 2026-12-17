@@ -17,8 +17,9 @@ struct SettingsView: View {
     @State private var newBundleID = ""
     @State private var logEntries: [LogEntry] = []
     @State private var savedMessage: String?
+    @Environment(\.dismiss) private var dismiss
 
-    /// Draft diverges from persisted config → Save enabled, Revert shown.
+    /// Draft diverges from persisted config → Save enabled, Cancel shown.
     private var isDirty: Bool { draft != configStore.load() }
 
     var body: some View {
@@ -35,9 +36,8 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                if isDirty {
-                    Button("Revert") { draft = configStore.load(); savedMessage = nil }
-                }
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(".", modifiers: [.command])
                 Button("Save") { save() }
                     .keyboardShortcut("s", modifiers: [.command])
                     .disabled(!isDirty)
