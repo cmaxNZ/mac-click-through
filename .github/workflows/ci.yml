@@ -16,7 +16,7 @@ jobs:
   core-tests:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # v2 works on pinned ubuntu-24.04; v3 has a gpg-verification failure on runners.
       - uses: swift-actions/setup-swift@v2
         with:
@@ -27,13 +27,13 @@ jobs:
   macos-app:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build + assemble .app (version from tag)
         env:
           VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '0.1.0' }}
         run: Scripts/build_app.sh
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: MacClickThrough-app
           path: dist/MacClickThrough.app
